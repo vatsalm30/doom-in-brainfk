@@ -1,0 +1,302 @@
+/* bf_runtime.c: support code linked into every compiled program (SDL2 version).
+ *
+ * The # command calls bf_present. It uses these tape cells:
+ *   0..12287   64x64 frame buffer, R G B per pixel, row by row (shown in the window)
+ *   12288      angle: the picture is turned clockwise by cell * 360 / 256 degrees
+ *   12289..92  keys, written by the runtime on every #: up, down, left, right
+ *              (1 while held, else 0). W A S D and the arrow keys both work.
+ *   12293      x offset  } the picture is moved by these many pixels, as signed bytes
+ *   12294      y offset  } (255 means -1), so a program just adds or subtracts
+ *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
+ *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
+ *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
+ *   12299      difficulty 0..3, written once at the start when the data file has the marker DIFQ at 12300
+ *
+ * Indexed mode, for programs whose picture lives somewhere else on the tape:
+ *   12304      MODE: 1 shows an indexed buffer instead of the RGB frame buffer
+ *   12305,06   OFF: tape address of pixel (0, 0) of the buffer, high byte then low byte
+ *   12307      COLSTART: first pixel column shown (the buffer is 320 pixels wide, one byte
+ *              per pixel, each byte is a colour number)
+ *   12310..    palette: colour number n has R, G, B at 12310 + 3 n .. + 2 (up to 33 colours)
+ * Mouse: click in the window to capture the mouse (it is released when the window loses
+ * focus). The runtime writes the horizontal movement since the last # to cell 12308 as a
+ * signed byte.
+ * Sized picture mode, for programs with a big tape (cells beyond 65535). The control block sits at
+ * tape address 131072 (0x20000), numbers are big endian:
+ *   +0      MODE2: 1 turns this mode on (it wins over indexed mode above)
+ *   +1,+2   width in pixels        +3,+4  height in pixels (each 1..1024)
+ *   +5..+7  tape address of pixel (0, 0), one byte per pixel (a colour number 0..255)
+ *   +8,+9   pitch: tape distance from one picture row to the next
+ *   +10..12 tape address of the palette: colour n has R, G, B at address + 3 n .. + 2 (256 colours)
+ *   +13     LAYOUT: 0 = the picture is stored row by row (pixel (x, y) is at address + y * pitch + x),
+ *           1 = column by column (pixel (x, y) is at address + x * pitch + y; pitch then is the
+ *           distance from one picture column to the next). A wall renderer fills columns cheaply.
+ *   +14     XSCALE: 0 or 1 = normal, 2 = every pixel is shown twice as wide (so an 80 column
+ *           picture fills a 160 pixel wide window)
+ * The window resizes to fit (zoom = 640 / width, or BF_SCALE). Keys, mouse and Space or R work
+ * the same in every mode. If the control block points outside the tape, nothing is drawn.
+ * Each # waits about 16 ms, so a loop around # runs at roughly 60 frames per second.
+ * Esc, the close button and Cmd+Q quit. When the program ends, bf_finish keeps the window
+ * open until then. Set BF_SCALE=n in the environment to change the zoom (default 8). */
+#include <SDL.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
+
+#define W 64
+#define H 64
+#define ANGLE_CELL (W * H * 3)
+#define KEY_CELL   (ANGLE_CELL + 1)
+#define X_CELL     (ANGLE_CELL + 5)
+#define Y_CELL     (ANGLE_CELL + 6)
+#define NEW_CELL   (ANGLE_CELL + 8)
+#define MODE_CELL  (ANGLE_CELL + 16)
+#define OFF_CELL   (ANGLE_CELL + 17)      /* high byte, then low byte */
+#define COL_CELL   (ANGLE_CELL + 19)
+#define MOUSE_CELL (ANGLE_CELL + 20)
+#define PAL_CELL   (ANGLE_CELL + 22)
+#define PITCH      320
+#define CTRL2      0x20000                /* sized picture control block, see above */
+
+/* Tape size in bytes. Compiled programs define this symbol; the weak copy covers test programs. */
+uint64_t bf_tape_size __attribute__((weak)) = 65536;
+
+static SDL_Window *win;
+static SDL_Renderer *ren;
+static SDL_Texture *tex;
+static int scale = 8;
+static double angle;                /* degrees, clockwise */
+static int off_x, off_y;            /* picture offset in frame buffer pixels */
+static uint8_t held[4];             /* up, down, left, right */
+static uint8_t pressed;             /* Space or R went down since the last #  */
+static int mouse_dx, mouse_dy;      /* mouse movement since the last # */
+static int fire_held, weapon_req;
+static uint8_t rgb[W * H * 3];      /* indexed mode converts into this */
+static int pw = W, ph = H;          /* size of the picture on show (pixels) */
+static uint8_t *rgbbig;             /* sized mode converts into this */
+static size_t rgbbig_cap;
+static int warned;
+static unsigned frames_total, frames_sec;   /* frame counter */
+static Uint32 sec_start;
+
+/* called by compiled programs built with -g when the pointer leaves the tape */
+void bf_trap(int64_t off) {
+    fprintf(stderr, "Brainfuck error: the pointer left the tape (cell %lld, tape has %llu cells)\n",
+            (long long)off, (unsigned long long)bf_tape_size);
+    exit(1);
+}
+
+static void draw(void) {
+    SDL_Rect dst = {off_x * scale, off_y * scale, pw * scale, ph * scale};
+    SDL_RenderClear(ren);
+    SDL_RenderCopyEx(ren, tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
+    SDL_RenderPresent(ren);
+}
+
+static void setup(void) {
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        exit(1);
+    }
+    const char *e = getenv("BF_SCALE");
+    if (e) scale = atoi(e);
+    if (scale < 1) scale = 1;
+    if (scale > 32) scale = 32;
+    win = SDL_CreateWindow("Brainfuck", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                           W * scale, H * scale, SDL_WINDOW_SHOWN);
+    ren = SDL_CreateRenderer(win, -1, 0);
+    if (!win || !ren) {
+        fprintf(stderr, "SDL window: %s\n", SDL_GetError());
+        exit(1);
+    }
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, W, H);
+}
+
+/* change the size of the picture: new texture, new window size */
+static void set_size(int w, int h) {
+    if (w == pw && h == ph && tex) return;
+    pw = w; ph = h;
+    if (tex) SDL_DestroyTexture(tex);
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pw, ph);
+    if (!getenv("BF_SCALE")) scale = (pw == W && ph == H) ? 8 : pw >= 64 ? 640 / pw : 8;
+    if (scale < 1) scale = 1;
+    if (scale > 16) scale = 16;
+    SDL_SetWindowSize(win, pw * scale, ph * scale);
+}
+
+static uint64_t be(const uint8_t *t, int n) {
+    uint64_t v = 0;
+    for (int i = 0; i < n; i++) v = v * 256 + t[i];
+    return v;
+}
+
+/* Difficulty 0..3: the first argument (./game 2), else asked on the terminal, else 2. */
+static int ask_difficulty(void) {
+    int d = -1;
+#ifdef __APPLE__
+    int argc = *_NSGetArgc();
+    char **argv = *_NSGetArgv();
+    if (argc > 1 && argv[1][0] >= '0' && argv[1][0] <= '3') d = argv[1][0] - '0';
+#endif
+    if (d < 0 && isatty(0)) {
+        char line[64];
+        fprintf(stderr, "Difficulty: 0 = you cannot die, 1 = easy, 2 = normal, 3 = hard [2]: ");
+        if (fgets(line, sizeof line, stdin) && line[0] >= '0' && line[0] <= '3') d = line[0] - '0';
+    }
+    return d < 0 ? 2 : d;
+}
+
+/* Load a data file onto the tape: "BFD1", then records of (address, length, bytes), numbers are
+ * 4 byte big endian. Called at the start of programs compiled with -d. */
+void bf_load(uint8_t *tape, const char *path) {
+    FILE *f = fopen(path, "rb");
+    uint8_t h[8];
+    if (!f) { fprintf(stderr, "Brainfuck: cannot open the data file %s\n", path); exit(1); }
+    if (fread(h, 1, 4, f) != 4 || h[0] != 'B' || h[1] != 'F' || h[2] != 'D' || h[3] != '1') {
+        fprintf(stderr, "Brainfuck: %s is not a data file\n", path); exit(1);
+    }
+    size_t n;
+    while ((n = fread(h, 1, 8, f)) > 0) {
+        uint64_t addr = be(h, 4), len = be(h + 4, 4);
+        if (n != 8 || addr + len > bf_tape_size || fread(tape + addr, 1, len, f) != len) {
+            fprintf(stderr, "Brainfuck: the data file %s does not fit the tape (tape has %llu cells, "
+                    "use bf2macho -t to make it bigger)\n", path, (unsigned long long)bf_tape_size);
+            exit(1);
+        }
+    }
+    fclose(f);
+    if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
+        tape[12299] = (uint8_t)ask_difficulty();
+}
+
+static int present_sized(uint8_t *tape) {      /* returns 1 if it drew the picture */
+    const uint8_t *c = tape + CTRL2;
+    int w = (int)be(c + 1, 2), h = (int)be(c + 3, 2);
+    uint64_t addr = be(c + 5, 3), pitch = be(c + 8, 2), pal = be(c + 10, 3);
+    int cols = c[13] == 1, xs = c[14] == 2 ? 2 : 1;
+    uint64_t last = cols ? addr + (uint64_t)(w - 1) * pitch + h : addr + (uint64_t)(h - 1) * pitch + w;
+    if (w < 1 || h < 1 || w > 1024 || h > 1024 || last > bf_tape_size || pal + 768 > bf_tape_size) {
+        if (!warned) fprintf(stderr, "Brainfuck: the picture control block at %d is not valid, nothing drawn\n", CTRL2);
+        warned = 1;
+        return 0;
+    }
+    int sw = w * xs;
+    set_size(sw, h);
+    size_t need = (size_t)sw * h * 3;
+    if (need > rgbbig_cap) { rgbbig = realloc(rgbbig, need); rgbbig_cap = need; }
+    const uint8_t *pl = tape + pal;
+    for (int r = 0; r < h; r++) {
+        uint8_t *o = rgbbig + (size_t)r * sw * 3;
+        for (int x = 0; x < w; x++) {
+            uint8_t v = cols ? tape[addr + (uint64_t)x * pitch + r] : tape[addr + (uint64_t)r * pitch + x];
+            const uint8_t *q = pl + 3 * v;
+            for (int k = 0; k < xs; k++, o += 3) { o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; }
+        }
+    }
+    SDL_UpdateTexture(tex, NULL, rgbbig, sw * 3);
+    return 1;
+}
+
+static int key_index(SDL_Scancode sc) {
+    switch (sc) {
+    case SDL_SCANCODE_W: case SDL_SCANCODE_UP:    return 0;
+    case SDL_SCANCODE_S: case SDL_SCANCODE_DOWN:  return 1;
+    case SDL_SCANCODE_A: case SDL_SCANCODE_LEFT:  return 2;
+    case SDL_SCANCODE_D: case SDL_SCANCODE_RIGHT: return 3;
+    default: return -1;
+    }
+}
+
+/* handle one event; closing the window or pressing Esc ends the program */
+static void handle(const SDL_Event *ev) {
+    if (ev->type == SDL_QUIT) exit(0);
+    if (ev->type == SDL_WINDOWEVENT) {
+        if (ev->window.event == SDL_WINDOWEVENT_EXPOSED) draw();
+        if (ev->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+            for (int i = 0; i < 4; i++) held[i] = 0;
+            fire_held = 0;
+            SDL_SetRelativeMouseMode(SDL_FALSE);
+        }
+    }
+    if (ev->type == SDL_MOUSEBUTTONDOWN) {
+        if (SDL_GetRelativeMouseMode() && ev->button.button == SDL_BUTTON_LEFT) { pressed = 1; fire_held = 1; }
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+    }
+    if (ev->type == SDL_MOUSEBUTTONUP && ev->button.button == SDL_BUTTON_LEFT) fire_held = 0;
+    if (ev->type == SDL_MOUSEMOTION && SDL_GetRelativeMouseMode()) {
+        mouse_dx += ev->motion.xrel; mouse_dy += ev->motion.yrel;
+    }
+    if (ev->type == SDL_KEYDOWN || ev->type == SDL_KEYUP) {
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_ESCAPE) exit(0);
+        if (ev->type == SDL_KEYDOWN && !ev->key.repeat &&
+            (ev->key.keysym.scancode == SDL_SCANCODE_SPACE || ev->key.keysym.scancode == SDL_SCANCODE_R))
+            pressed = 1;
+        if (ev->key.keysym.scancode == SDL_SCANCODE_SPACE || ev->key.keysym.scancode == SDL_SCANCODE_R) fire_held = (ev->type == SDL_KEYDOWN);
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_1) weapon_req = 1;
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_2) weapon_req = 2;
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_3) weapon_req = 3;
+        int k = key_index(ev->key.keysym.scancode);
+        if (k >= 0) held[k] = (ev->type == SDL_KEYDOWN);
+    }
+}
+
+void bf_present(uint8_t *tape) {
+    if (!win) setup();
+    if (bf_tape_size >= CTRL2 + 16 && tape[CTRL2] == 1) {
+        if (!present_sized(tape)) { SDL_RenderClear(ren); SDL_RenderPresent(ren); }
+    } else if (tape[MODE_CELL] == 1) {
+        set_size(W, H);
+        size_t base = (size_t)tape[OFF_CELL] * 256 + tape[OFF_CELL + 1] + tape[COL_CELL];
+        for (int r = 0; r < H; r++)
+            for (int c = 0; c < W; c++) {
+                int idx = tape[base + (size_t)r * PITCH + c];
+                if (idx > 32) idx = 32;
+                for (int k = 0; k < 3; k++) rgb[(r * W + c) * 3 + k] = tape[PAL_CELL + 3 * idx + k];
+            }
+        SDL_UpdateTexture(tex, NULL, rgb, W * 3);
+    } else {
+        set_size(W, H);
+        SDL_UpdateTexture(tex, NULL, tape, W * 3);
+    }
+    angle = tape[ANGLE_CELL] * 360.0 / 256.0;
+    off_x = (int8_t)tape[X_CELL];
+    off_y = (int8_t)tape[Y_CELL];
+    draw();
+    frames_total++; frames_sec++;
+    Uint32 now = SDL_GetTicks();
+    if (!sec_start) sec_start = now;
+    if (now - sec_start >= 1000) {
+        char title[96];
+        snprintf(title, sizeof title, "Brainfuck  frame %u  %.1f fps", frames_total,
+                 frames_sec * 1000.0 / (now - sec_start));
+        SDL_SetWindowTitle(win, title);
+        fprintf(stderr, "%s\n", title);
+        frames_sec = 0; sec_start = now;
+    }
+
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) handle(&ev);
+    for (int i = 0; i < 4; i++) tape[KEY_CELL + i] = held[i];
+    tape[NEW_CELL] = pressed;
+    pressed = 0;
+    tape[NEW_CELL + 1] = fire_held;
+    tape[NEW_CELL + 2] = weapon_req;
+    weapon_req = 0;
+    tape[MOUSE_CELL] = (uint8_t)(int8_t)(mouse_dx > 127 ? 127 : mouse_dx < -127 ? -127 : mouse_dx);
+    mouse_dx = 0;
+    tape[MOUSE_CELL + 1] = (uint8_t)(int8_t)(mouse_dy > 127 ? 127 : mouse_dy < -127 ? -127 : mouse_dy);
+    mouse_dy = 0;
+
+    SDL_Delay(16);
+}
+
+/* called when the program ends: keep the picture up until the window is closed */
+void bf_finish(void) {
+    if (!win) return;
+    SDL_Event ev;
+    while (SDL_WaitEvent(&ev)) handle(&ev);
+}

@@ -1,0 +1,23 @@
+# generated data, assembly, binaries and WADs (rebuild with build_game.sh)
+*.dat
+*.s
+*.json
+*.wad
+*.WAD
+*.bf
+!calculator.bf
+!triangle.bf
+!spin.bf
+!square.bf
+!square_move.bf
+__pycache__/
+.DS_Store
+bf2macho
+doom
+fly
+game
+ray
+sprite_demo
+sprite_scale
+multi_sprites
+wall_demo

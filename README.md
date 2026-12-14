@@ -11,3 +11,8 @@ Brainfuck, and in the end a Doom style engine written entirely in Brainfuck that
 
 Extra commands: `#` shows a frame, `@` and `$` load and store through a 24 bit address held in three cells,
 `=` copies a cell to a cell some places away, `>{300}` repeats a command.
+
+## Demos
+
+`gen_terrain.py` (terrain, `P` writer class), `gen_iso.py` (isometric viewer), `gen_fly.py` (fly over terrain),
+`gen_doom.py` (flat coloured ray caster from `level.json`, made by `wad2level.py`).

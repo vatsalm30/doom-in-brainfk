@@ -27,3 +27,12 @@ model (`*_model.py`) to compare against.
 
 `mkgame.py` builds textures, map and things from a map of the WAD. `mkray.py` adds the ray tables and `gen_ray.py`
 is the textured ray caster, with walking, wall collision and mouse turning.
+
+## The game
+
+`gen_game.py` is the full program generator. It uses `spr_blocks.py` (things as sprites, depth tested against walls),
+`hud_blocks.py` (weapons, status bar, enemies) and the tables from `mkspr.py`, `mkflr.py` (floors, ceilings, looking
+up and down), `mkhud.py` and `mkact.py`. Run `./build_game.sh` to rebuild everything.
+
+Controls: mouse turns and looks up and down (click the window first), W/S walk, A/D strafe, Space/R/left mouse fires,
+1/2/3 pick the pistol, shotgun or chaingun, Esc quits.

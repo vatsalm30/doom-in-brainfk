@@ -16,3 +16,9 @@ Extra commands: `#` shows a frame, `@` and `$` load and store through a 24 bit a
 
 `gen_terrain.py` (terrain, `P` writer class), `gen_iso.py` (isometric viewer), `gen_fly.py` (fly over terrain),
 `gen_doom.py` (flat coloured ray caster from `level.json`, made by `wad2level.py`).
+
+## Data loader and sprites
+
+`mkassets.py` turns a WAD into sprites, textures and flats. Programs built with `bf2macho -d file.dat` get that data
+on the tape. `gen_sprite_demo.py`, `gen_sprite_scale.py` and `gen_multi.py` draw sprites; each has a Python reference
+model (`*_model.py`) to compare against.

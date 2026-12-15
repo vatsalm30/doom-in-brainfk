@@ -36,3 +36,8 @@ up and down), `mkhud.py` and `mkact.py`. Run `./build_game.sh` to rebuild everyt
 
 Controls: mouse turns and looks up and down (click the window first), W/S walk, A/D strafe, Space/R/left mouse fires,
 1/2/3 pick the pistol, shotgun or chaingun, Esc quits.
+
+## Difficulty
+
+`./game 0..3` (or answer the prompt): 0 you cannot die and no extra enemies, 1 easy (8 extra, half damage),
+2 normal (16 extra), 3 hard (32 extra). Restart after death with Space or R.

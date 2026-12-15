@@ -22,3 +22,8 @@ Extra commands: `#` shows a frame, `@` and `$` load and store through a 24 bit a
 `mkassets.py` turns a WAD into sprites, textures and flats. Programs built with `bf2macho -d file.dat` get that data
 on the tape. `gen_sprite_demo.py`, `gen_sprite_scale.py` and `gen_multi.py` draw sprites; each has a Python reference
 model (`*_model.py`) to compare against.
+
+## Textured walls
+
+`mkgame.py` builds textures, map and things from a map of the WAD. `mkray.py` adds the ray tables and `gen_ray.py`
+is the textured ray caster, with walking, wall collision and mouse turning.

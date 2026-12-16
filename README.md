@@ -13,6 +13,7 @@ It comes with the tools needed to run Brainfuck at that size:
 ## What the game has
 
 - Textured walls, floors and ceilings, with light that fades with distance.
+- Sound effects from the WAD (weapons, doors, pickups, monster sights, pain, attacks and deaths), mixed by the runtime.
 - Look left, right, up and down with the mouse.
 - All nine episode 1 levels: the exit switch takes you to the next one (E1M3 also has the secret exit to E1M9),
   keeping your health, armor, ammo and weapons.
@@ -21,7 +22,7 @@ It comes with the tools needed to run Brainfuck at that size:
 - Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
 - Difficulty 0 to 3 (0 means you cannot die).
 
-It is a tech demo, not a full port: front-facing sprites only, no sound, enemies do not open doors or avoid each other
+It is a tech demo, not a full port: front-facing sprites only, enemies do not open doors or avoid each other
 perfectly. The keys you hold are not shown on the status bar yet. Levels with more than 215 things (E1M3, E1M5, E1M6,
 E1M7) lose some scenery because thing numbers are one byte. Only zombieman, shotgunner, imp and demon move and
 attack; the other monsters stand still.

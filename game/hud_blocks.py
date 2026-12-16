@@ -4,6 +4,8 @@ the enemies: walking, attacking, animation, and the restart after death (block M
 A copy ('=') reaches only 256 cells back, so each block has its windows first and its variables after them, and the blocks
 only talk through the tape tables or through 'move' (which has no such limit)."""
 from spr_blocks import DEPTH, LISTH, LISTC, LISTS, LISTI
+import snd_blocks as snd
+from sounds import ID
 from level_blocks import H_N, H_N1, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 
@@ -23,26 +25,26 @@ class Hud:
         self.WW, self.WV = block(
             ["NXTW", "FRMW", "R0W", "NRW", "NB", "BLW", "BTW", "WCNW", "BSW", "RTW", "DMW", "AUW", "WGHW", "NPCW",
              "LTW", "CMW", "ADD", "COLLO", "COLMIDT", "TRW", "WGW", "STW", "DH", "DT", "DO", "GLW", "STD",
-             "GLHW", "GLRW", "GLFW", "FB", "LT", "EQ"],
+             "GLHW", "GLRW", "GLFW", "FB", "LT", "EQ", "EVW"],
             ["FIRE", "HELD", "WREQ", "FC", "BPH", "MVG", "FM", "R0", "NR", "BLOV", "BTOV", "BASE", "LEFT", "RTBV", "ST", "SR",
              "NPXW", "CNTW", "CNTP", "CI", "SC", "DL", "T", "T2", "T3", "G0", "G1", "G2", "FIREGO", "DMGV", "DEADF", "DEADG", "FBV",
              "IDLE", "OKF", "CUR", "RST", "Z0", "K1", "K2", "K3", "F", "FI"])
         # ---- block L: the shot, waking enemies
         self.LW, self.LV = block(
             ["LT", "EQ", "MULH", "SUB", "SHR1", "STWT", "INS", "SCC", "DEP", "LHW", "LCW", "LSW", "LIW", "KD", "FR", "XSW",
-             "HPW", "THS", "AWW", "SSU", "TXHW", "TYHW", "MAP"],
+             "HPW", "THS", "AWW", "SSU", "TXHW", "TYHW", "MAP", "EVW", "SPW", "PNW", "DTW"],
             ["EE", "E", "HPS", "CB", "S", "I", "EK", "X", "TW", "WC", "HALF", "CL", "DD", "D40", "BESTH", "BESTI", "SEES", "COLV",
              "DV", "NHP", "F", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "K104", "K24", "K40", "K80", "K32", "Z0",
-             "FIREGO", "DMGV", "AWF", "NS_", "TXH", "TYH"])
+             "FIREGO", "DMGV", "AWF", "NS_", "TXH", "TYH", "SID", "SID2", "AWO"])
         # ---- block M: enemy walking and attacks, restart
         self.MW, self.MV = block(
             ["ADD", "CAR", "NOTW", "LT", "EQ", "SUB", "MAP", "MAP2", "KD", "STO", "STP", "NST", "THS", "ENL", "XSW", "AWW", "NX", "FR",
-             "TXHW", "TXLW", "TYHW", "TYLW", "ATW", "RDW", "ASW", "LPW", "DAW", "DHW", "SSU", "DMG", "RLW", "RSW", "DSW", "NEVW", "HFW"],
+             "TXHW", "TXLW", "TYHW", "TYLW", "ATW", "RDW", "ASW", "LPW", "DAW", "DHW", "SSU", "DMG", "RLW", "RSW", "DSW", "NEVW", "HFW", "EVW", "ATSW"],
             ["I", "J", "JC", "X", "AWF", "S", "EK", "NXV", "ALIVE", "IDLE", "STOPV", "STV", "NSTV", "TXH", "TXL", "TYH", "TYL",
              "DXH", "DXL", "DYH", "DYL", "NH_", "NL_", "QH_", "QL_", "SXN", "SYN", "XBIG", "MOVED", "FFA", "ELA", "FFB", "ELB",
              "AA", "BB", "CC", "TV", "ONE_", "FAR", "Z0", "K2", "K32", "K63", "K80", "K127", "K255", "K208", "K48",
              "INR", "RDYV", "TRIG", "X63", "LOSOK", "XQ", "YQ", "LX", "LY", "T", "T2", "RI", "RC", "DAMG", "ATKV", "AS", "LN",
-             "DIFF", "NEV", "HF", "KN1", "HCNT", "BLANKV", "K130"])
+             "DIFF", "NEV", "HF", "KN1", "HCNT", "BLANKV", "K130", "SID", "OLDH", "PA", "PB", "PC"])
 
     def tab(self, win, base, mid=True):
         self.p.setc(win, base >> 16)
@@ -85,6 +87,7 @@ class Hud:
         p.setc(W["STD"], G["picbuf_addr"] >> 16)
         self.tab(W["FB"], Z["FACEB"])
         p.setc(W["LT"], R["LT"] >> 16); p.setc(W["EQ"], R["EQ"] >> 16)
+        snd.setup(p, W["EVW"])
         for nm, v in (("K1", 1), ("K2", 2), ("K3", 3)): p.setc(V[nm], v)
         p.setc(A["AMMO"], Z["ammo0"]); p.setc(A["HEALTH"], Z["health0"]); p.setc(A["ARMOR"], Z["armor0"])
         # ---- block L
@@ -97,6 +100,8 @@ class Hud:
                          ("TXHW", S["THXH"]), ("TYHW", S["THYH"])):
             self.tab(W[nm], base)
         p.setc(W["FR"], Z["FR"] >> 16); p.setc(W["SSU"], Z["SSUB"] >> 16); p.setc(W["MAP"], Z["MAPB"] >> 16)
+        snd.setup(p, W["EVW"])
+        for nm, key in (("SPW", "SNDSIGHT"), ("PNW", "SNDPAIN"), ("DTW", "SNDDEATH")): self.tab(W[nm], Z[key])
         for nm, v in (("K104", 104), ("K24", 24), ("K40", 40), ("K80", 80), ("K32", 32)): p.setc(V[nm], v)
         # ---- block M
         W, V = self.MW, self.MV
@@ -114,6 +119,7 @@ class Hud:
                       ("BLANKV", Z["BLANK"]), ("K130", 130)):
             p.setc(V[nm], v)
         self.tab(W["NEVW"], Z["NEVT"]); self.tab(W["HFW"], Z["HFT"])
+        snd.setup(p, W["EVW"]); self.tab(W["ATSW"], Z["SNDATTACK"])
         p.setc(W["DSW"], Z["DMGS"] >> 16); p.setc(W["DSW"] + 1, (Z["DMGS"] >> 8) & 255)
         self.hdr.read(H_N1, V["KN1"])
         p.note("Difficulty: written by the runtime into cell 12299")
@@ -183,6 +189,8 @@ class Hud:
                 if_(V["F"], lambda: p.sub(A["SHELLS"]))
                 lk("EQ", V["FI"], V["Z0"], V["F"])
                 if_(V["F"], lambda: p.sub(A["AMMO"]))
+                p.copy(V["FI"], V["F"]); if_(V["F"], lambda: snd.emit_const(p, W["EVW"], ID["SHOTGUN"]))
+                lk("EQ", V["FI"], V["Z0"], V["F"]); if_(V["F"], lambda: snd.emit_const(p, W["EVW"], ID["PISTOL"]))
                 p.copy(A["WPN"], W["DMW"] + 2); p.load(W["DMW"]); p.copy(W["DMW"] + 3, V["DMGV"])
             if_(V["OKF"], go)
         if_(V["T2"], lambda: if_(V["T"], start))
@@ -247,10 +255,15 @@ class Hud:
             p.copy(V["F1"], V["F2"]); p.copy(V["FIREGO"], V["F3"])
             if_(V["F3"], lambda: if_(V["F2"], candidate))
             sees()
-            lk("AWW", None, V["I"], V["AWF"])
+            lk("AWW", None, V["I"], V["AWF"]); p.copy(V["AWF"], V["AWO"])
             p.copy(V["SEES"], V["F3"]); if_(V["F3"], lambda: (p.clr(V["AWF"]), p.add(V["AWF"])))    # seeing you wakes it
             p.copy(V["FIREGO"], V["F3"]); if_(V["F3"], lambda: (p.clr(V["AWF"]), p.add(V["AWF"])))  # so does a shot
             p.copy(V["I"], W["AWW"] + 2); p.copy(V["AWF"], W["AWW"] + 3); p.store(W["AWW"])
+            lk("EQ", V["AWO"], V["Z0"], V["F5"]); p.copy(V["AWF"], V["F6"])      # it was asleep and is awake now: it shouts
+
+            def shout():
+                lk("SPW", None, V["EK"], V["SID"]); snd.emit_var(p, W["EVW"], V["SID"])
+            if_(V["F5"], lambda: if_(V["F6"], shout))
 
         with p.loop(V["EE"]):
             p.sub(V["EE"])
@@ -280,6 +293,9 @@ class Hud:
                 p.copy(V["BESTI"], W["TXHW"] + 2); p.load(W["TXHW"]); p.copy(W["TXHW"] + 3, V["TXH"])
                 p.copy(V["BESTI"], W["TYHW"] + 2); p.load(W["TYHW"]); p.copy(W["TYHW"] + 3, V["TYH"])
                 p.copy(V["TYH"], W["MAP"] + 1); p.copy(V["TXH"], W["MAP"] + 2); p.clr(W["MAP"] + 3); p.store(W["MAP"])
+            lk("PNW", None, V["EK"], V["SID"]); lk("DTW", None, V["EK"], V["SID2"])
+            p.copy(V["F2"], V["F3"]); if_(V["F3"], lambda: snd.emit_var(p, W["EVW"], V["SID2"]))
+            lk("EQ", V["F2"], V["Z0"], V["F4"]); if_(V["F4"], lambda: snd.emit_var(p, W["EVW"], V["SID"]))
             if_(V["F2"], free_cell)
         if_(V["F"], hit)
 
@@ -408,6 +424,8 @@ class Hud:
             if_(V["FAR"], go)
 
         def hurt():
+            p.clr(V["OLDH"]); p.copy(A["HEALTH"], V["OLDH"])
+            lk("ATSW", None, V["EK"], V["SID"]); snd.emit_var(p, W["EVW"], V["SID"])
             lk("DMG", None, V["EK"], V["DAMG"])
             p.copy(V["DIFF"], W["DSW"] + 1); p.add(W["DSW"] + 1, (Z["DMGS"] >> 8) & 255)
             lk("DSW", None, V["DAMG"], V["DAMG"])
@@ -416,6 +434,13 @@ class Hud:
             p.copy(A["HEALTH"], W["SSU"] + 1); p.copy(W["DHW"] + 3, W["SSU"] + 2); p.load(W["SSU"])
             p.clr(A["ARMOR"]); p.move(W["DAW"] + 3, [A["ARMOR"]])
             p.clr(A["HEALTH"]); p.move(W["SSU"] + 3, [A["HEALTH"]])
+            lk("EQ", V["DAMG"], V["Z0"], V["PA"]); lk("EQ", V["PA"], V["Z0"], V["PA"])         # hurt at all
+            lk("EQ", A["HEALTH"], V["Z0"], V["PB"])                                          # dead now
+            lk("EQ", V["OLDH"], V["Z0"], V["PC"]); lk("EQ", V["PC"], V["Z0"], V["PC"])       # was alive
+            p.copy(V["PB"], V["T"]); p.copy(V["PC"], V["T2"])
+            if_(V["T"], lambda: if_(V["T2"], lambda: snd.emit_const(p, W["EVW"], ID["PLAYERDEATH"])))
+            lk("EQ", V["PB"], V["Z0"], V["T"]); p.copy(V["PA"], V["T2"])
+            if_(V["T"], lambda: if_(V["T2"], lambda: snd.emit_const(p, W["EVW"], ID["PLAYERPAIN"])))
 
         def los():                                       # no wall on 4 points of the way from the enemy to the player
             p.clr(V["LOSOK"]); p.add(V["LOSOK"]); p.clr(V["ONE_"]); p.add(V["ONE_"])

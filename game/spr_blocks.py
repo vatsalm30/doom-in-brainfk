@@ -1,5 +1,7 @@
 """Brainfuck for the sprite phase of the engine: project the things of the map (block B), then draw them from far to
 near in 8 distance buckets with a depth test against the walls (block C). Used by gen_game.py."""
+import snd_blocks as snd
+
 DEPTH, LISTH, LISTC, LISTS, LISTI = 0x3F000, 0x3F100, 0x3F200, 0x3F300, 0x3F400
 
 
@@ -11,12 +13,12 @@ class Sprites:
         self.R, self.S, self.F, self.Z = G["ray"], G["spr"], G["flr"], G["act"]
         self.CMAP, self.PICBUF = G["colormap_addr"], G["picbuf_addr"]
         wb = ["ADD", "CAR", "MULH", "MULL", "LT", "EQ", "NOT", "HTF", "CEN", "TG0", "TG1", "TG2", "TG3", "TG4",
-              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR"]
+              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "EVW", "EFXS"]
         self.B = {n: cells(4) for n in wb}
         vb = ("I", "CNTI", "NPXL", "NPXH", "NPYL", "NPYH", "TCM", "TCS", "TSM", "TSS", "TNS", "TXL", "TXH", "TYL", "TYH",
               "S", "DXL", "DXH", "DYL", "DYH", "SDX", "SDY", "FL", "FH", "RL", "RH", "T2L", "T2H", "HPS", "CB", "SR",
               "VL", "VH", "T", "TB", "TC", "TD", "TE", "LN", "ONE", "ZERO", "C127", "C0", "C255", "TA", "TMPL", "ALV",
-              "XL", "XH", "AL", "C128", "C4", "PE", "N1", "N2", "N3", "N4")
+              "XL", "XH", "AL", "C128", "C4", "PE", "N1", "N2", "N3", "N4", "SIDV")
         self.BV = {n: cells() for n in vb}
         wc = ["ADD", "SUB", "LT", "EQ", "MULH", "ADDS", "INS", "SCC", "SHR1", "SHR5", "TR", "STW", "STH", "VFH", "VFV",
               "TOP2", "K02", "NP2", "LTAB", "LH", "LC", "LS", "DEP", "SCH", "SCM", "TEXL", "CM", "ST", "COLLO", "COLMIDT"]
@@ -47,6 +49,7 @@ class Sprites:
         self.tab(B["EFX"], self.Z["EFX"])
         for nm in ("NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR"):
             p.setc(B[nm], self.Z[nm] >> 16)
+        snd.setup(p, B["EVW"]); self.tab(B["EFXS"], self.Z["EFXSND"])
         p.setc(self.BV["C128"], 128); p.setc(self.BV["C4"], 4)
         p.setc(self.BV["ONE"], 1); p.setc(self.BV["C127"], 127); p.setc(self.BV["C255"], 255)
         for nm, key, src in (("ADD", "ADD", R), ("SUB", "SUB", S), ("LT", "LT", R), ("EQ", "EQ", R), ("MULH", "MULHI", R),
@@ -134,6 +137,7 @@ class Sprites:
                     p.copy(V["PE"], B[win] + 1); p.setc(B[win] + 1, (self.Z[win] >> 8) & 255)
                     p.copy(A[var], B[win] + 2); p.load(B[win])
                     p.clr(A[var]); p.move(B[win] + 3, [A[var]])
+                lk("EFXS", None, V["PE"], V["SIDV"]); snd.emit_var(p, B["EVW"], V["SIDV"])
                 p.clr(V["S"]); p.setc(V["S"], self.Z["BLANK"])
                 p.copy(V["I"], B["THSP"] + 2); p.copy(V["S"], B["THSP"] + 3); p.store(B["THSP"])
             lk("LT", V["DXL"], V["C128"], V["N1"]); lk("LT", V["DYL"], V["C128"], V["N2"])

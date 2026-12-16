@@ -11,6 +11,7 @@
  *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
  *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
  *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
+ *   12320+id   the program writes 1 to play sound number id (see game/sounds.py); the runtime clears it
  *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
  *   12313      set to 1 by the runtime after the next level was loaded (the program clears it)
  *   12299      difficulty 0..3, written once at the start when the data file has the marker DIFQ at 12300
@@ -222,12 +223,107 @@ static void change_level(uint8_t *tape, int kind) {
     tape[12313] = 1;
 }
 
+/* ---------- sound ----------
+ * NAME.snd (made by mksounds.py) next to the data file holds the sound effects. The program flags an event by writing 1
+ * into tape cell SND_CELL + id; each # the runtime plays the flagged sounds and clears the cells. Eight voices are
+ * mixed in a callback at 22050 Hz. BF_NOSOUND=1 turns sound off, BF_SOUNDLOG=1 prints every event. */
+#define SND_CELL 12320
+#define SND_MAX 48
+#define VOICES 8
+#define MIX_RATE 22050
+static int16_t *snd_pcm[SND_MAX];
+static int snd_len[SND_MAX], n_snds, snd_log;
+static struct { int id, pos; } voice[VOICES];
+static SDL_AudioDeviceID audio_dev;
+
+static void audio_cb(void *ud, Uint8 *stream, int len) {
+    (void)ud;
+    int16_t *o = (int16_t *)stream;
+    int n = len / 2;
+    for (int i = 0; i < n; i++) {
+        int sum = 0;
+        for (int v = 0; v < VOICES; v++)
+            if (voice[v].id) {
+                sum += snd_pcm[voice[v].id][voice[v].pos];
+                if (++voice[v].pos >= snd_len[voice[v].id]) voice[v].id = 0;
+            }
+        o[i] = (int16_t)(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
+    }
+}
+
+static void load_sounds(const char *base) {
+    if (getenv("BF_NOSOUND")) return;
+    snd_log = getenv("BF_SOUNDLOG") != NULL;
+    char name[4200];
+    snprintf(name, sizeof name, "%s.snd", base);
+    FILE *f = fopen(name, "rb");
+    if (!f) return;
+    uint8_t h[6];
+    if (fread(h, 1, 4, f) != 4 || memcmp(h, "BFS1", 4)) { fclose(f); return; }
+    for (int id = 0; id < SND_MAX; id++) {
+        if (fread(h, 1, 6, f) != 6) break;
+        int rate = h[0] * 256 + h[1];
+        uint32_t len = (uint32_t)be(h + 2, 4);
+        uint8_t *raw = malloc(len + 1);
+        if (!raw || fread(raw, 1, len, f) != len) { free(raw); break; }
+        if (rate > 0 && len > 1) {                                /* unsigned 8 bit at rate -> signed 16 bit at MIX_RATE */
+            int n = (int)((uint64_t)len * MIX_RATE / rate);
+            int16_t *pcm = malloc(sizeof(int16_t) * (size_t)n);
+            for (int i = 0; i < n; i++) {
+                double x = (double)i * rate / MIX_RATE;
+                int a = (int)x, b = a + 1 < (int)len ? a + 1 : a;
+                double v = raw[a] + (raw[b] - raw[a]) * (x - a);
+                pcm[i] = (int16_t)((v - 128.0) * 160.0);
+            }
+            snd_pcm[id] = pcm; snd_len[id] = n;
+        }
+        free(raw);
+        n_snds = id + 1;
+    }
+    fclose(f);
+    if (n_snds == 0) return;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; return; }
+    SDL_AudioSpec want = {0}, have;
+    want.freq = MIX_RATE; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512; want.callback = audio_cb;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!audio_dev) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; return; }
+    SDL_PauseAudioDevice(audio_dev, 0);
+}
+
+static void play_sound(int id) {
+    if (snd_log) fprintf(stderr, "Brainfuck: sound %d\n", id);
+    if (!audio_dev || id <= 0 || id >= n_snds || !snd_pcm[id]) return;
+    SDL_LockAudioDevice(audio_dev);
+    int slot = 0;
+    for (int v = 0; v < VOICES; v++) {
+        if (voice[v].id == id) { slot = v; break; }                    /* the same sound starts over */
+        if (!voice[v].id) slot = v;
+    }
+    voice[slot].id = id; voice[slot].pos = 0;
+    SDL_UnlockAudioDevice(audio_dev);
+}
+
+static void sound_events(uint8_t *tape) {
+    if (n_snds == 0 && !snd_log) return;
+    for (int id = 1; id < SND_MAX && bf_tape_size > (uint64_t)SND_CELL + id; id++)
+        if (tape[SND_CELL + id]) { tape[SND_CELL + id] = 0; play_sound(id); }
+}
+
+
 void bf_load(uint8_t *tape, const char *path) {
     load_records(tape, path);
     read_levels(path);
+    {
+        char base[4096];
+        snprintf(base, sizeof base, "%s", path);
+        char *dot = strrchr(base, '.');
+        if (dot) *dot = 0;
+        load_sounds(base);
+    }
     if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
         tape[12299] = (uint8_t)ask_difficulty();
 }
+
 
 static int present_sized(uint8_t *tape) {      /* returns 1 if it drew the picture */
     const uint8_t *c = tape + CTRL2;
@@ -358,6 +454,7 @@ void bf_present(uint8_t *tape) {
     tape[MOUSE_CELL + 1] = (uint8_t)(int8_t)(mouse_dy > 127 ? 127 : mouse_dy < -127 ? -127 : mouse_dy);
     mouse_dy = 0;
 
+    sound_events(tape);
     if (bf_tape_size > 12313 && tape[12312]) {          /* the program asks for the next level */
         int kind = tape[12312];
         tape[12312] = 0;

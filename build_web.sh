@@ -12,7 +12,7 @@ command -v emcc >/dev/null || { echo "emcc not found: brew install emscripten"; 
 
 ./bf2macho -C -d act.dat game.bf game_c.c
 mkdir -p web
-FILES="act.dat act.levels $(ls act.L*.lvl 2>/dev/null)"
+FILES="act.dat act.levels act.snd $(ls act.L*.lvl 2>/dev/null)"
 PRELOAD=""
 for f in $FILES; do cp "$f" "web/$f"; PRELOAD="$PRELOAD --preload-file web/$f@$f"; done
 emcc -O2 game_c.c "$ROOT/compiler/bf_c_main.c" "$ROOT/compiler/bf_runtime.c" \

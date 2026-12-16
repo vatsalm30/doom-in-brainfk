@@ -20,6 +20,7 @@ Tables:
 import json, math, struct, sys
 import mkassets as A
 from level_blocks import HDR, header_bytes
+from sounds import KIND_SOUNDS, EFFECT_SOUND
 
 PICH = 120
 NCOL = 80
@@ -150,6 +151,11 @@ def build(wad, prefix_in, prefix_out):
             nkr[e * 256 + v] = 1 if e == 15 else v
     for nm, t in (("NH", nh), ("NA", na), ("NR", nr), ("NS", ns), ("NWS", nws), ("NWC", nwc),
                   ("NKB", nkb), ("NKY", nky), ("NKR", nkr)): place(nm, t, 4096)
+
+    # ---- sounds: per monster kind (sight, attack, pain, death) and per item effect
+    for nm, key in (("SNDSIGHT", "sight"), ("SNDATTACK", "attack"), ("SNDPAIN", "pain"), ("SNDDEATH", "death")):
+        place(nm, bytes(KIND_SOUNDS[key]).ljust(256, b"\0"))
+    place("EFXSND", bytes(EFFECT_SOUND).ljust(256, b"\0"))
 
     # ---- damage
     ss, da, dhl = bytearray(65536), bytearray(65536), bytearray(65536)

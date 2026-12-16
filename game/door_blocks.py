@@ -13,6 +13,8 @@ switched on texture and, two seconds later, the level starts over (the same code
 Everything here talks to the main variables with 'copy' forwards and 'move' backwards (a copy reaches only 256
 cells back), like the other blocks."""
 
+import snd_blocks as snd
+from sounds import ID
 from level_blocks import H_ND, H_NEX
 
 OPEN_TICKS, STAY_STATE, RETRY_TICKS, EXIT_TICKS = 240, 251, 30, 120
@@ -25,7 +27,7 @@ class Doors:
         self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.hud_restart = None
         wn = ["LT", "EQ", "ADD", "DID", "DCX", "DCY", "DCNT", "DTEX", "DKEY", "DSTAY", "DST", "MT", "MB", "SWON",
-              "EXX", "EXY", "EXT"]
+              "EXX", "EXY", "EXT", "EVW"]
         self.W = {n: cells(4) for n in wn}
         vn = ["Z0", "K1", "K2", "K3", "C128", "C251", "C254", "ND", "NEX",
               "USE", "HX", "HY", "HH", "HL", "ID", "NEAR", "NZ", "GO", "GOD", "GOE", "ISEX", "NOTEX",
@@ -72,6 +74,7 @@ class Doors:
             self.tab(nm, D[nm])
         for nm, v in (("K1", 1), ("K2", 2), ("K3", 3), ("C128", 128), ("C251", STAY_STATE), ("C254", 254)):
             p.setc(V[nm], v)
+        snd.setup(p, W["EVW"])
         self.counts()
 
     def counts(self):
@@ -163,7 +166,10 @@ class Doors:
             for k, var in ((1, "KEYB"), (2, "KEYY"), (3, "KEYR")):
                 lk("EQ", V["NEED"], V["K%d" % k], V["F1"])
                 if_(V["F1"], lambda var=var: (p.clr(V["OK"]), p.copy(A[var], V["OK"])))
+            p.copy(V["OK"], V["F2"])
             if_(V["OK"], self.open_door)
+            lk("EQ", V["F2"], V["Z0"], V["F3"])                           # no key: a refusal
+            if_(V["F3"], lambda: snd.emit_const(p, self.W["EVW"], ID["NOWAY"]))
         if_(V["CL"], closed)
 
     def open_door(self):
@@ -173,6 +179,7 @@ class Doors:
         self.if_(V["STAY"], lambda: p.setc(V["NEWST"], STAY_STATE - OPEN_TICKS))
         self.set_state(V["ID"], V["NEWST"])
         self.cell_loop(V["ID"], lambda: self.put(V["X"], V["Y"]))
+        snd.emit_const(p, self.W["EVW"], ID["DOOROPEN"])
 
     def try_close(self):
         p, V = self.p, self.V
@@ -194,6 +201,7 @@ class Doors:
             lk("DTEX", None, V["I"], V["TEXV"])
             self.cell_loop(V["I"], lambda: self.put(V["X"], V["Y"], V["TEXV"]))
             p.clr(V["N6"]); self.set_state(V["I"], V["N6"])
+            snd.emit_const(p, self.W["EVW"], ID["DOORCLOSE"])
 
         def wait():
             p.clr(V["N6"]); p.setc(V["N6"], RETRY_TICKS); self.set_state(V["I"], V["N6"])
@@ -212,6 +220,7 @@ class Doors:
             def on():
                 p.copy(V["HY"], self.W["MT"] + 1); p.copy(V["HX"], self.W["MT"] + 2)
                 p.copy(V["ONV"], self.W["MT"] + 3); p.store(self.W["MT"])
+                snd.emit_const(p, self.W["EVW"], ID["SWITCH"])
                 p.clr(V["EXITT"]); p.setc(V["EXITT"], EXIT_TICKS)
                 p.clr(V["EXITK"]); p.add(V["EXITK"])                      # 1 normal exit, 2 secret exit
                 lk("EQ", V["ID"], V["C254"], V["F4"])

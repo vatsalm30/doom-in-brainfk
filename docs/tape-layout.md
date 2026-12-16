@@ -13,6 +13,7 @@
 | 12299 | difficulty 0..3, written once at start when the data file has the marker `DIFQ` at 12300 |
 | 12312 | the program writes 1 (normal exit) or 2 (secret exit) to ask for the next level |
 | 12313 | set to 1 by the runtime after the next level was loaded |
+| 12320 + id | the program writes 1 to play sound number id (`game/sounds.py`); the runtime clears it |
 | 12308, 12309 | mouse movement since the last `#`, signed bytes (x, then y, down is positive) |
 
 Sized picture mode uses a control block at tape address `0x20000` (width, height, picture address, pitch,

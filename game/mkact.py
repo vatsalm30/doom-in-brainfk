@@ -31,10 +31,13 @@ LISTI, XSB, HPB, AWB = 0x3F400, 0x3F500, 0x3F600, 0x3F700
 KINDS = [dict(pf="POSS", ek=1, fl=["B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0", "L0"], hp=20, dmg=5, step=8, stop=5, rng=6, rdy=31, ast=54, extra=10),
          dict(pf="TROO", ek=2, fl=["B1", "E1", "F1", "H1", "I0", "J0", "K0", "L0", "M0"], hp=60, dmg=6, step=10, stop=3, rng=16, rdy=20, ast=58, extra=8),
          dict(pf="SPOS", ek=3, fl=["A1", "B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0", "L0"], hp=30, dmg=12, step=8, stop=5, rng=6, rdy=31, ast=48, extra=8),
-         dict(pf="SARG", ek=4, fl=["A1", "B1", "E1", "F1", "H1", "I0", "J0", "K0", "M0", "N0"], hp=150, dmg=12, step=18, stop=1, rng=1, rdy=31, ast=60, extra=6)]
+         dict(pf="SARG", ek=4, fl=["A1", "B1", "E1", "F1", "H1", "I0", "J0", "K0", "M0", "N0"], hp=150, dmg=12, step=18, stop=1, rng=1, rdy=31, ast=60, extra=6),
+         # the Baron of Hell (E1M8): Doom's 1000 hit points do not fit in a byte, so it has 250 and the same fireball
+         dict(pf="BOSS", ek=6, fl=["B1", "E1", "F1", "H1", "I0", "J0", "K0", "L0", "O0"], hp=250, dmg=20, step=10, stop=3, rng=16, rdy=20, ast=58, extra=0)]
 # projectiles: the imp's fireball is one object (a "thing" at the end of the list, see proj_blocks.py). States of the object:
-# 0 idle, 2..13 exploding (BAL1C0, D0, E0 four ticks each), 20..31 flying (BAL1A0 for 6 ticks, BAL1B0 for 6 ticks)
-PROJ_FRAMES = ["BAL1A0", "BAL1B0", "BAL1C0", "BAL1D0", "BAL1E0"]
+# 0 idle, 2..13 exploding (BAL1C0, D0, E0 four ticks each), 20..31 flying (BAL1A0 for 6 ticks, BAL1B0 for 6 ticks);
+# the Baron's green one is the same at 36..47 and 50..61
+PROJ_FRAMES = ["BAL1A0", "BAL1B0", "BAL1C0", "BAL1D0", "BAL1E0", "BAL7A1A5", "BAL7B1B5", "BAL7C0", "BAL7D0", "BAL7E0"]
 PROJ_LIFT = 22                                        # transparent rows under a fireball: it flies at chest height
 FIRE_SPEED = 14                                       # 1/256 cell per tick along the longer axis
 BLOCKING = ("BAR1", "COLU", "ELEC", "CBRA")          # decorations that stop walkers
@@ -129,7 +132,7 @@ def build(wad, prefix_in, prefix_out):
             fr[ek * 256 + x] = s
         dmgk[ek], stepk[ek], nstepk[ek], stopk[ek] = K["dmg"], K["step"], 256 - K["step"], K["stop"]
         atkr[ek], rdyk[ek], astk[ek] = K["rng"], K["rdy"], K["ast"]
-    dmgk[5] = 12
+    dmgk[5], dmgk[7] = 12, 30                       # what the imp's and the baron's fireballs do
     place("KD", kd); place("FR", fr, 65536)
     nx = bytearray(256)
     for x in range(256):
@@ -257,14 +260,19 @@ def build(wad, prefix_in, prefix_out):
 
     # ---- the fireball: sprite per state, next state, flying?, and the velocity of each axis from the two distances
     # (in half cells): v_a = speed * a / max(a, b)
-    psp, pnx, pfl = bytearray(256), bytearray(256), bytearray(256)
+    psp, pnx, pfl, pxp = bytearray(256), bytearray(256), bytearray(256), bytearray(256)
     for st in range(256): psp[st] = BLANK
-    for st in range(2, 14):
-        psp[st] = frame_id[("BAL1C0", "BAL1D0", "BAL1E0")[(st - 2) // 4]]; pnx[st] = st + 1 if st < 13 else 0
-    for st in range(20, 32):
-        psp[st] = frame_id["BAL1A0" if st < 26 else "BAL1B0"]; pnx[st] = st + 1 if st < 31 else 20; pfl[st] = 1
-    place("PSP", psp); place("PNX", pnx); place("PFL", pfl)
-    prjk = bytearray(256); prjk[2] = 1                # monster kinds that shoot: the imp
+    for pf, ex0, fl0 in (("BAL1", 2, 20), ("BAL7", 36, 50)):
+        fly = ("BAL1A0", "BAL1B0") if pf == "BAL1" else ("BAL7A1A5", "BAL7B1B5")
+        for st in range(ex0, ex0 + 12):
+            psp[st] = frame_id[(pf + "C0", pf + "D0", pf + "E0")[(st - ex0) // 4]]; pnx[st] = st + 1 if st < ex0 + 11 else 0
+        for st in range(fl0, fl0 + 12):
+            psp[st] = frame_id[fly[0 if st < fl0 + 6 else 1]]; pnx[st] = st + 1 if st < fl0 + 11 else fl0; pfl[st] = 1; pxp[st] = ex0
+    place("PSP", psp); place("PNX", pnx); place("PFL", pfl); place("PXP", pxp)
+    pst, pek = bytearray(256), bytearray(256)           # per shooter kind: first state of its fireball, the kind it hurts with
+    pst[2], pek[2], pst[6], pek[6] = 20, 5, 50, 7
+    place("PST", pst); place("PEK", pek)
+    prjk = bytearray(256); prjk[2] = prjk[6] = 1     # monster kinds that shoot: the imp and the baron
     place("PRJK", prjk)
     vst = bytearray(65536)
     for a in range(256):

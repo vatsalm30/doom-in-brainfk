@@ -682,6 +682,18 @@ void bf_present(uint8_t *tape) {
     mouse_dy = 0;
 
     sound_events(tape);
+    static int level_env_done;                           /* BF_LEVEL=n (0 is E1M1) starts in level n+1 */
+    if (!level_env_done && n_levels > 0 && bf_tape_size > 12313) {
+        level_env_done = 1;
+        const char *e = getenv("BF_LEVEL");
+        int k = e ? atoi(e) : -1;
+        if (k > 0 && k < n_levels) {
+            char name[4300];
+            snprintf(name, sizeof name, "%s.L%d.lvl", data_base, k);
+            load_records(tape, name);
+            level_cur = k; music_play(k); tape[12313] = 1;
+        }
+    }
     if (bf_tape_size > 12313 && tape[12312]) {          /* the program asks for the next level */
         int kind = tape[12312];
         tape[12312] = 0;

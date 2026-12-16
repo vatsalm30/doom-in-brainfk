@@ -23,7 +23,7 @@ class Projectiles:
         self.p, self.G, self.A, self.diff_cell = p, G, A, diff_cell
         self.R, self.S, self.Z = G["ray"], G["spr"], G["act"]
         self.hdr = None
-        wn = ["ADD", "CAR", "NOT", "LT", "EQ", "MAP2", "THXH", "THXL", "THYH", "THYL", "THSP", "PSP", "PNX", "PFL", "VST",
+        wn = ["ADD", "CAR", "NOT", "LT", "EQ", "MAP2", "THXH", "THXL", "THYH", "THYL", "THSP", "PSP", "PNX", "PFL", "PXP", "PST", "PEK", "KD", "VST",
               "DMG", "DSW", "DAW", "DHW", "SSU", "EVW"]
         self.W = {n: cells(4) for n in wn}
         vn = ["Z0", "K1", "K127", "ONE", "EKV", "C20", "C2", "C110", "C4",
@@ -56,13 +56,13 @@ class Projectiles:
         self.tab("NOT", S["NOT8"])
         for nm in ("THXH", "THXL", "THYH", "THYL", "THSP"):
             self.tab(nm, S[nm])
-        for nm in ("PSP", "PNX", "PFL", "DMG"):
+        for nm in ("PSP", "PNX", "PFL", "PXP", "PST", "PEK", "KD", "DMG"):
             self.tab(nm, Z[nm] if nm != "DMG" else Z["DMGK"])
         p.setc(W["VST"], Z["VST"] >> 16)
         p.setc(W["DSW"], Z["DMGS"] >> 16); p.setc(W["DSW"] + 1, (Z["DMGS"] >> 8) & 255)
         p.setc(W["DAW"], Z["DA"] >> 16); p.setc(W["DHW"], Z["DHL"] >> 16); p.setc(W["SSU"], Z["SSUB"] >> 16)
         snd.setup(p, W["EVW"])
-        for nm, v in (("K1", 1), ("K127", 127), ("EKV", 5), ("C20", 20), ("C2", 2), ("C110", HIT_RADIUS), ("C4", 4)):
+        for nm, v in (("K1", 1), ("K127", 127), ("C20", 20), ("C2", 2), ("C110", HIT_RADIUS), ("C4", 4)):
             p.setc(V[nm], v)
         p.clr(V["ONE"]); p.add(V["ONE"])
 
@@ -139,7 +139,9 @@ class Projectiles:
         p.clr(V["VXH"]); p.clr(V["VYH"])
         p.copy(V["SXN"], V["T"]); if_(V["T"], lambda: self.negate(V["VXL"], V["VXH"]))
         p.copy(V["SYN"], V["T"]); if_(V["T"], lambda: self.negate(V["VYL"], V["VYH"]))
-        p.clr(V["ST"]); p.setc(V["ST"], 20)
+        lk("THSP", None, V["LQ"], V["T"]); lk("KD", None, V["T"], V["T2"])        # the shooter's kind picks the fireball
+        lk("PEK", None, V["T2"], V["EKV"])
+        p.clr(V["ST"]); lk("PST", None, V["T2"], V["ST"])
         snd.emit_const(p, W["EVW"], ID["FIRESHOT"])
 
     # ------------------------------------------------------------------ per tick
@@ -163,7 +165,7 @@ class Projectiles:
             lk("EQ", V["T"], V["Z0"], V["F3"])                                  # F3: the next place is free
 
             def blocked():
-                p.clr(V["NS"]); p.setc(V["NS"], 2)
+                lk("PXP", None, V["ST"], V["NS"])
                 snd.emit_const(p, W["EVW"], ID["FIREXPLODE"])
 
             def move():
@@ -180,7 +182,7 @@ class Projectiles:
 
                 def hit():
                     self.hurt()
-                    p.clr(V["NS"]); p.setc(V["NS"], 2)
+                    lk("PXP", None, V["ST"], V["NS"])
                     snd.emit_const(p, W["EVW"], ID["FIREXPLODE"])
                 if_(V["HIT"], hit)
             p.copy(V["F3"], V["F4"])

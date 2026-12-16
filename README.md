@@ -18,14 +18,15 @@ It comes with the tools needed to run Brainfuck at that size:
 - All nine episode 1 levels: the exit switch takes you to the next one (E1M3 also has the secret exit to E1M9),
   keeping your health, armor, ammo and weapons.
 - Doors you open with Use and key doors (keys are picked up).
-- Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up. Imps throw fireballs (a projectile object, `game/proj_blocks.py`) that fly at where you were, explode on walls and hurt you.
+- Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up. The Baron of Hell (E1M8) has the same AI with green fireballs and 250 hit points. Imps throw fireballs (a projectile object, `game/proj_blocks.py`) that fly at where you were, explode on walls and hurt you.
 - Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
 - Difficulty 0 to 3 (0 means you cannot die).
 
 It is a tech demo, not a full port: front-facing sprites only, enemies do not open doors or avoid each other
 perfectly. The keys you hold are not shown on the status bar yet. Levels with more than 215 things (E1M3, E1M5, E1M6,
-E1M7) lose some scenery because thing numbers are one byte. Only zombieman, shotgunner, imp and demon move and
-attack; the other monsters stand still.
+E1M7) lose some scenery because thing numbers are one byte. Only zombieman, shotgunner, imp, demon and baron move and
+attack; the other monsters stand still (the shareware WAD has no cacodemon or lost soul sprites). The two barons of E1M8 stand on cells
+the engine treats as solid, so they cannot be reached until sector heights are supported. `BF_LEVEL=n ./build/game` starts in level n+1.
 
 ## Requirements
 

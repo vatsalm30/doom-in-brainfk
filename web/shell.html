@@ -24,6 +24,7 @@
     <a href="?d=0">0 can't die</a> <a href="?d=1">1 easy</a> <a href="?d=2">2 normal</a> <a href="?d=3">3 hard</a>
   </nav>
   <div id="status">Downloading...</div>
+  <div id="fps" style="color:#6a6"></div>
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
   <p>Click the picture to capture the mouse. Esc releases it.</p>
   <table>
@@ -32,6 +33,7 @@
     <tr><td>Space, R or left mouse button</td><td>fire (hold for the chaingun); restart when dead</td></tr>
     <tr><td>1 2 3</td><td>pistol, shotgun, chaingun</td></tr>
   </table>
+  <p>The game runs at a fixed 60 ticks a second, so the speed is the same on any display.</p>
   <p>The whole engine is a Brainfuck program, compiled to C and then to WebAssembly.</p>
 </main>
 <script>

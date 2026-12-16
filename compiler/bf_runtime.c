@@ -35,7 +35,7 @@
  *           picture fills a 160 pixel wide window)
  * The window resizes to fit (zoom = 640 / width, or BF_SCALE). Keys, mouse and Space or R work
  * the same in every mode. If the control block points outside the tape, nothing is drawn.
- * Each # waits about 16 ms, so a loop around # runs at roughly 60 frames per second.
+ * The program runs at a fixed 60 # per second (BF_TICK_HZ), on any machine and any display.
  * Esc, the close button and Cmd+Q quit. When the program ends, bf_finish keeps the window
  * open until then. Set BF_SCALE=n in the environment to change the zoom (default 8). */
 #include <SDL.h>
@@ -50,6 +50,7 @@
 #include <emscripten.h>
 #endif
 
+#define BF_TICK_HZ 60                  /* game ticks per second (one # is one tick) */
 #define W 64
 #define H 64
 #define ANGLE_CELL (W * H * 3)
@@ -285,6 +286,10 @@ void bf_present(uint8_t *tape) {
                  frames_sec * 1000.0 / (now - sec_start));
         SDL_SetWindowTitle(win, title);
         fprintf(stderr, "%s\n", title);
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ var e = document.getElementById('fps'); if (e) e.textContent = $0.toFixed(1) + ' ticks/s'; },
+               frames_sec * 1000.0 / (now - sec_start));
+#endif
         frames_sec = 0; sec_start = now;
     }
 
@@ -311,7 +316,13 @@ void bf_present(uint8_t *tape) {
     }
 
 #ifndef __EMSCRIPTEN__
-    SDL_Delay(16);              /* in the browser the frame loop is paced by requestAnimationFrame */
+    /* Fixed 60 ticks a second whatever the machine does: wait for a deadline that moves on by 1/60 s each
+     * tick (so time spent computing is not added on top). In the browser bf_c_main.c does the same. */
+    static Uint64 next;
+    Uint64 freq = SDL_GetPerformanceFrequency(), t = SDL_GetPerformanceCounter();
+    if (!next || t > next + freq / 10) next = t;       /* first tick, or fell far behind: do not catch up */
+    next += freq / BF_TICK_HZ;
+    if (next > t) SDL_Delay((Uint32)((next - t) * 1000 / freq));
 #endif
 }
 

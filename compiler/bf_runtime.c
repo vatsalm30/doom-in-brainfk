@@ -16,6 +16,7 @@
  *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
  *   12313      set to 1 by the runtime after the next level was loaded (the program clears it)
  *   12299      difficulty 0..3, written once at the start when the data file has the marker DIFQ at 12300
+ *   12361      1 when the program should show the title screen and the skill menu (no difficulty argument)
  *
  * Indexed mode, for programs whose picture lives somewhere else on the tape:
  *   12304      MODE: 1 shows an indexed buffer instead of the RGB frame buffer
@@ -147,26 +148,24 @@ static uint64_t be(const uint8_t *t, int n) {
     return v;
 }
 
-/* Difficulty 0..3: the first argument (./game 2), else asked on the terminal, else 2. */
+/* Difficulty 0..3: the first argument (./game 2), else the program asks in its skill menu (cell 12361 = 1 tells it to show the
+ * title screen and the menu), BF_NOMENU=1 or a difficulty argument skip them, the default difficulty is 2. */
+static int menu_wanted;
 static int ask_difficulty(void) {
     int d = -1;
+    menu_wanted = getenv("BF_NOMENU") == NULL;
 #ifdef __EMSCRIPTEN__
-    /* in the browser: the page address ?d=0..3, else 2 */
+    /* in the browser: the page address ?d=0..3 starts at once, else the menu */
     d = emscripten_run_script_int("(function(){var v=new URLSearchParams(location.search).get('d');"
                                   "return v!==null&&/^[0-3]$/.test(v)?parseInt(v):-1;})()");
-    if (d >= 0) return d;
-    return 2;
+    if (d >= 0) menu_wanted = 0;
+    return d >= 0 ? d : 2;
 #endif
 #ifdef __APPLE__
     int argc = *_NSGetArgc();
     char **argv = *_NSGetArgv();
-    if (argc > 1 && argv[1][0] >= '0' && argv[1][0] <= '3') d = argv[1][0] - '0';
+    if (argc > 1 && argv[1][0] >= '0' && argv[1][0] <= '3') { d = argv[1][0] - '0'; menu_wanted = 0; }
 #endif
-    if (d < 0 && isatty(0)) {
-        char line[64];
-        fprintf(stderr, "Difficulty: 0 = you cannot die, 1 = easy, 2 = normal, 3 = hard [2]: ");
-        if (fgets(line, sizeof line, stdin) && line[0] >= '0' && line[0] <= '3') d = line[0] - '0';
-    }
     return d < 0 ? 2 : d;
 }
 
@@ -519,6 +518,7 @@ void bf_load(uint8_t *tape, const char *path) {
     }
     if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
         tape[12299] = (uint8_t)ask_difficulty();
+    if (bf_tape_size > 12361) tape[12361] = (uint8_t)menu_wanted;
 }
 
 

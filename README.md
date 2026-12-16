@@ -20,7 +20,7 @@ It comes with the tools needed to run Brainfuck at that size:
 - Doors you open with Use and key doors (keys are picked up).
 - Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up. The Baron of Hell (E1M8) has the same AI with green fireballs and 250 hit points. Imps throw fireballs (a projectile object, `game/proj_blocks.py`) that fly at where you were, explode on walls and hurt you.
 - Fist, chainsaw, pistol, shotgun, chaingun and rocket launcher (rockets are projectiles that explode and hurt everything near, you included), a status bar with ammo, health, armor, face and keys. The plasma gun and BFG are missing: the shareware WAD has no sprites for them.
-- Difficulty 0 to 3 (0 means you cannot die).
+- A title screen and a skill menu (keys 1 to 5 choose I'm too young to die ... Nightmare), both drawn from the WAD's own pictures by a Brainfuck copy loop. Difficulty 0 to 3 (0 means you cannot die); a difficulty argument skips the title and menu.
 
 It is a tech demo, not a full port: front-facing sprites only, enemies do not open doors or avoid each other
 perfectly. The keys you hold are not shown on the status bar yet. Levels with more than 215 things (E1M3, E1M5, E1M6,
@@ -39,7 +39,7 @@ the engine treats as solid, so they cannot be reached until sector heights are s
 ## Build and run
 
     make game              # same as ./build_game.sh wads/doom1.wad (all levels); add a map name to build just that one
-    ./build/game           # asks for the difficulty, or: ./build/game 2
+    ./build/game           # title screen and skill menu, or skip them with a difficulty: ./build/game 2
 
 Everything generated (compiler, data tables, assembly, programs) goes into `build/`, about 13 MB of tape data for
 the game. Click the window to capture the mouse.
@@ -66,7 +66,7 @@ The compiler can also write C (`bf2macho -C`), and Emscripten turns that into We
     make web                                   # or ./build_web.sh, after make game
     cd build/web && python3 -m http.server 8000
 
-Then open http://localhost:8000/?d=2 (the `d` is the difficulty, 0 to 3). Click the picture to capture the mouse.
+Then open http://localhost:8000/?d=2 (the `d` is the difficulty, 0 to 3; without it the title screen and skill menu come first). Click the picture to capture the mouse.
 The C output matches the native build cell for cell (compared after 1, 60 and 200 frames). It has not been
 checked in a browser yet, so frame rate and mouse look there are untested.
 

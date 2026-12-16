@@ -19,6 +19,7 @@ Tables:
   weapon tables         see below"""
 import json, math, struct, sys
 import mkassets as A
+import mkscreens
 from level_blocks import HDR, header_bytes
 from sounds import KIND_SOUNDS, EFFECT_SOUND, ID
 
@@ -431,6 +432,11 @@ def build(wad, prefix_in, prefix_out):
         v = 5 if h == 0 else 4 if h <= 20 else 3 if h <= 40 else 2 if h <= 60 else 1 if h <= 80 else 0
         faceb[h] = v * 6
     place("FACEB", faceb)
+
+    # ---- title screen and skill menu (80 x 120 pictures), where the picture buffer is saved while they show
+    scr = mkscreens.build(wad)
+    place("TITLE", scr["TITLE"]); place("MENU", scr["MENU"]); place("PICSAVE", bytes(10240))
+    place("SKT", bytes([0, 1, 2, 3, 4, 4]).ljust(256, b"\0"))        # menu key 1..5 -> difficulty + 1
 
     out = dict(G)
     Z.update(LISTI=LISTI, XSB=XSB, HPB=HPB, AWB=AWB, health0=HEALTH0, armor0=ARMOR0, ammo0=AMMO0, frame_id=frame_id)

@@ -19,6 +19,7 @@ from spr_blocks import Sprites, DEPTH
 from hud_blocks import Hud
 from door_blocks import Doors
 from proj_blocks import Projectiles
+from screens import Screens
 from level_blocks import Header, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 G = json.load(open("act.json"))
@@ -96,6 +97,7 @@ def build():
     DOORS.hdr = HDR
     PROJ = Projectiles(p, cells, G, V, HUD.MV["DIFF"])
     PROJ.hdr = HDR
+    SCR = Screens(p, cells, G, HUD.MV["DIFF"])
     HUD.on_restart = lambda: (DOORS.reset(), PROJ.reset())
     build.DOORS = DOORS
     build.PROJ = PROJ
@@ -193,6 +195,8 @@ def build():
     HUD.setup()
     DOORS.setup()
     PROJ.setup()
+    SCR.setup()
+    SCR.run(HUD)
     const(V["C40"], 40)
 
     # ------------------------------------------------------------------ frame loop

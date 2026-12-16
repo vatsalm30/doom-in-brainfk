@@ -6,6 +6,7 @@ share one layout (same tables at the same addresses, same sprite pool), so they 
 the tables that belong to the map. This tool checks that, then writes in OUTDIR:
 
     act.dat, act.json, game.bf, game.vars.json   the first map as the program loads it, and the program for it
+    act.mus                                      the music of the levels (mkmusic.py)
     act.snd                                      the sound effects (mksounds.py)
     act.levels                                   how many levels, and which one follows which (text)
     act.L<k>.lvl                                 level k as an overlay: the 256 byte blocks of the tape that differ
@@ -120,6 +121,7 @@ def main():
     open(os.path.join(outdir, "act.levels"), "w").write(
         f"{len(maps)}\n{' '.join(map(str, normal))}\n{' '.join(map(str, secret))}\n# {' '.join(maps)}\n")
     print(" ", run([py, os.path.join(HERE, "mksounds.py"), wad, os.path.join(outdir, "act.snd")], outdir, env).strip())
+    print(" ", run([py, os.path.join(HERE, "mkmusic.py"), wad, os.path.join(outdir, "act.mus")] + maps, outdir, env).strip())
     print(f"{len(maps)} levels ({' '.join(maps)}); {len(blocks)} blocks differ between levels, "
           f"{total // len(maps) // 1024} KB per level overlay")
 

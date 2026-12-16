@@ -13,7 +13,7 @@ It comes with the tools needed to run Brainfuck at that size:
 ## What the game has
 
 - Textured walls, floors and ceilings, with light that fades with distance.
-- Sound effects from the WAD (weapons, doors, pickups, monster sights, pain, attacks and deaths), mixed by the runtime.
+- Music from the WAD (a small software synthesizer plays the level tunes) and sound effects from the WAD (weapons, doors, pickups, monster sights, pain, attacks and deaths), mixed by the runtime.
 - Look left, right, up and down with the mouse.
 - All nine episode 1 levels: the exit switch takes you to the next one (E1M3 also has the secret exit to E1M9),
   keeping your health, armor, ammo and weapons.

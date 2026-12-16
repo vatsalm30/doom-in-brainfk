@@ -48,6 +48,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -214,6 +215,7 @@ static void read_levels(const char *path) {
     n_levels = n;
 }
 
+static void music_play(int idx);
 static void change_level(uint8_t *tape, int kind) {
     if (n_levels > 0) {
         int next = (kind == 2 ? next_secret : next_normal)[level_cur];
@@ -221,9 +223,195 @@ static void change_level(uint8_t *tape, int kind) {
         snprintf(name, sizeof name, "%s.L%d.lvl", data_base, next);
         load_records(tape, name);
         level_cur = next;
+        music_play(level_cur);
         fprintf(stderr, "Brainfuck: level %d of %d\n", level_cur + 1, n_levels);
     }
     tape[12313] = 1;
+}
+
+#define MIX_RATE 22050
+static SDL_AudioDeviceID audio_dev;
+static void music_play(int idx);
+static void open_audio(void);
+
+/* ---------- music ----------
+ * NAME.mus (mkmusic.py) holds the tunes as Doom's MUS lumps: one per level, then the intermission and title tunes. A small
+ * software synthesizer plays them: every note is an oscillator whose waveform and envelope follow the General MIDI family
+ * of the instrument (piano, guitar, bass, strings, brass ...), channel 15 is drums made of noise and sine sweeps. It is
+ * not Doom's FM sound, but the tunes are recognisable. BF_NOMUSIC=1 turns the music off. */
+#define MUS_TICKS 140.0
+#define MUS_VOICES 24
+#define MUS_GAIN 0.3
+static uint8_t *mus_tune[64]; static uint32_t mus_len[64]; static int n_tunes;
+static const uint8_t *mus_score; static uint32_t mus_pos, mus_end, mus_start;
+static double mus_wait; static int mus_on, mus_loop = 1;
+static uint8_t mus_prog[16], mus_cvol[16], mus_lastvel[16];
+typedef struct { int on, ch, note, rel; double ph, freq, env, vol, age, sweep; int wave; double att, dec, sus, relk; uint32_t noise; } MVoice;
+static MVoice mv[MUS_VOICES];
+static uint32_t mus_rng = 12345;
+
+static double mrand(void) { mus_rng = mus_rng * 1664525u + 1013904223u; return ((mus_rng >> 9) / 4194304.0) - 1.0; }
+
+/* wave 0 sine, 1 triangle, 2 saw, 3 square, 4 noise */
+static void mus_instrument(MVoice *v, int prog, int perc, int note) {
+    v->att = 0.004; v->dec = 0.9999; v->sus = 1.0; v->relk = 0.9985; v->sweep = 0;
+    if (perc) {
+        v->wave = 4; v->att = 0.001; v->sus = 0; v->relk = 0.99;
+        if (note == 35 || note == 36) { v->wave = 0; v->freq = 55; v->sweep = 0.99985; v->dec = 0.99985; }
+        else if (note == 38 || note == 40) { v->wave = 4; v->dec = 0.9994; }
+        else if (note == 42 || note == 44) { v->wave = 4; v->dec = 0.9965; }
+        else if (note == 46 || note == 49 || note == 57) { v->wave = 4; v->dec = 0.9998; }
+        else if (note >= 41 && note <= 50) { v->wave = 0; v->freq = 80 + (note - 41) * 14; v->sweep = 0.9999; v->dec = 0.9997; }
+        else { v->wave = 4; v->dec = 0.998; }
+        return;
+    }
+    int fam = prog / 8;
+    switch (fam) {
+    case 0: v->wave = 1; v->dec = 0.99993; v->sus = 0.0; break;                        /* piano */
+    case 1: v->wave = 0; v->dec = 0.99985; v->sus = 0.0; break;                        /* chromatic percussion */
+    case 2: v->wave = 3; v->sus = 0.55; v->dec = 0.9998; break;                        /* organ */
+    case 3: v->wave = 2; if (prog >= 28) { v->sus = 0.7; v->dec = 0.99995; } else { v->dec = 0.99992; v->sus = 0.0; } break; /* guitar */
+    case 4: v->wave = 1; v->dec = 0.99994; v->sus = 0.0; break;                        /* bass */
+    case 5: case 6: v->wave = 2; v->att = 0.06; v->sus = 0.7; v->dec = 0.9999; break;  /* strings, ensemble */
+    case 7: case 8: v->wave = 2; v->att = 0.02; v->sus = 0.8; v->dec = 0.9999; break;  /* brass, reed */
+    case 9: v->wave = 0; v->att = 0.03; v->sus = 0.8; break;                           /* pipe */
+    case 10: v->wave = 3; v->sus = 0.7; v->dec = 0.9999; break;                        /* synth lead */
+    case 11: v->wave = 2; v->att = 0.1; v->sus = 0.6; v->dec = 0.9999; break;          /* synth pad */
+    default: v->wave = 1; v->dec = 0.9999; v->sus = 0.2; break;
+    }
+}
+
+static void mus_note_on(int ch, int note, int vel) {
+    int slot = 0; double oldest = -1;
+    for (int i = 0; i < MUS_VOICES; i++) {
+        if (!mv[i].on) { slot = i; oldest = 1e18; break; }
+        if (mv[i].age > oldest) { oldest = mv[i].age; slot = i; }
+    }
+    MVoice *v = &mv[slot];
+    memset(v, 0, sizeof *v);
+    v->on = 1; v->ch = ch; v->note = note; v->env = 0; v->vol = vel / 127.0;
+    v->freq = 440.0 * pow(2.0, (note - 69) / 12.0);
+    mus_instrument(v, mus_prog[ch], ch == 15, note);
+}
+
+static void mus_note_off(int ch, int note) {
+    for (int i = 0; i < MUS_VOICES; i++)
+        if (mv[i].on && mv[i].ch == ch && mv[i].note == note && !mv[i].rel) mv[i].rel = 1;
+}
+
+/* read events up to the next delay */
+static void mus_step(void) {
+    for (;;) {
+        if (mus_pos >= mus_end) { if (mus_loop) mus_pos = mus_start; else { mus_on = 0; return; } }
+        uint8_t b = mus_score[mus_pos++];
+        int last = b & 0x80, type = (b >> 4) & 7, ch = b & 15;
+        if (type == 0) { mus_note_off(ch, mus_score[mus_pos++] & 127); }
+        else if (type == 1) {
+            uint8_t n = mus_score[mus_pos++];
+            if (n & 0x80) mus_lastvel[ch] = mus_score[mus_pos++] & 127;
+            mus_note_on(ch, n & 127, mus_lastvel[ch]);
+        }
+        else if (type == 2) mus_pos++;
+        else if (type == 3) mus_pos++;
+        else if (type == 4) {
+            int c = mus_score[mus_pos++], val = mus_score[mus_pos++];
+            if (c == 0) mus_prog[ch] = (uint8_t)val; else if (c == 3) mus_cvol[ch] = (uint8_t)val;
+        }
+        else if (type == 6) { if (mus_loop) { mus_pos = mus_start; for (int i = 0; i < MUS_VOICES; i++) mv[i].on = 0; } else { mus_on = 0; return; } }
+        if (last) {
+            double d = 0; uint8_t c;
+            do { c = mus_score[mus_pos++]; d = d * 128 + (c & 127); } while (c & 0x80);
+            mus_wait += d;
+            return;
+        }
+    }
+}
+
+static double music_sample(void) {
+    if (!mus_on) return 0;
+    mus_wait -= MUS_TICKS / MIX_RATE;
+    while (mus_wait <= 0 && mus_on) mus_step();
+    double sum = 0;
+    for (int i = 0; i < MUS_VOICES; i++) {
+        MVoice *v = &mv[i];
+        if (!v->on) continue;
+        v->age++;
+        if (v->sweep) { v->freq *= v->sweep; if (v->freq < 40) v->freq = 40; }
+        v->ph += v->freq / MIX_RATE; if (v->ph >= 1) v->ph -= 1;
+        double o;
+        switch (v->wave) {
+        case 0: o = sin(6.283185307 * v->ph); break;
+        case 1: o = v->ph < 0.5 ? 4 * v->ph - 1 : 3 - 4 * v->ph; break;
+        case 2: o = 2 * v->ph - 1; break;
+        case 3: o = v->ph < 0.5 ? 0.6 : -0.6; break;
+        default: o = mrand(); break;
+        }
+        if (v->rel) { v->env *= v->relk; if (v->env < 0.0005) { v->on = 0; continue; } }
+        else if (v->age < v->att * MIX_RATE) v->env = v->age / (v->att * MIX_RATE);
+        else { v->env = v->sus + (v->env - v->sus) * v->dec; if (v->env < v->sus) v->env = v->sus; if (v->env < 0.0005 && v->sus == 0) { v->on = 0; continue; } }
+        double cv = mus_cvol[v->ch] / 127.0;
+        sum += o * v->env * v->vol * cv * 0.35;
+    }
+    return sum * MUS_GAIN * 32767;
+}
+
+static void music_play(int idx) {
+    if (idx < 0 || idx >= n_tunes || mus_len[idx] < 16) { mus_on = 0; return; }
+    const uint8_t *m = mus_tune[idx];
+    if (memcmp(m, "MUS\x1a", 4)) { mus_on = 0; return; }
+    uint32_t len = m[4] | m[5] << 8, start = m[6] | m[7] << 8;
+    if (audio_dev) SDL_LockAudioDevice(audio_dev);
+    mus_score = m; mus_start = mus_pos = start; mus_end = start + len;
+    if (mus_end > mus_len[idx]) mus_end = mus_len[idx];
+    for (int i = 0; i < MUS_VOICES; i++) mv[i].on = 0;
+    for (int c = 0; c < 16; c++) { mus_prog[c] = 0; mus_cvol[c] = 100; mus_lastvel[c] = 100; }
+    mus_wait = 0; mus_on = 1;
+    if (audio_dev) SDL_UnlockAudioDevice(audio_dev);
+}
+
+static void load_music(const char *base) {
+    if (getenv("BF_NOMUSIC")) return;
+    char name[4200];
+    snprintf(name, sizeof name, "%s.mus", base);
+    FILE *f = fopen(name, "rb");
+    if (!f) return;
+    uint8_t h[5];
+    if (fread(h, 1, 5, f) != 5 || memcmp(h, "BFM1", 4)) { fclose(f); return; }
+    int n = h[4];
+    for (int i = 0; i < n && i < 64; i++) {
+        uint8_t l[4];
+        if (fread(l, 1, 4, f) != 4) break;
+        uint32_t len = (uint32_t)be(l, 4);
+        mus_tune[i] = malloc(len + 1);
+        if (!mus_tune[i] || fread(mus_tune[i], 1, len, f) != len) break;
+        mus_len[i] = len; n_tunes = i + 1;
+    }
+    fclose(f);
+}
+
+/* test aid: BF_MUSICDUMP=file.wav BF_MUSIC_TUNE=n renders 30 seconds of tune n to a WAV file and prints its loudness */
+static void music_dump(const char *path) {
+    int tune = getenv("BF_MUSIC_TUNE") ? atoi(getenv("BF_MUSIC_TUNE")) : 0;
+    music_play(tune);
+    int n = MIX_RATE * 30;
+    int16_t *pcm = malloc(sizeof(int16_t) * (size_t)n);
+    double peak = 0, sq = 0;
+    for (int i = 0; i < n; i++) {
+        double v = music_sample();
+        if (v > 32767) v = 32767; if (v < -32768) v = -32768;
+        pcm[i] = (int16_t)v; peak = fmax(peak, fabs(v)); sq += v * v;
+    }
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        uint32_t data = (uint32_t)n * 2, rate = MIX_RATE, br = MIX_RATE * 2, riff = 36 + data;
+        uint16_t one = 1, bits = 16, align = 2, fmt = 1; uint32_t sixteen = 16;
+        fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&sixteen, 4, 1, f);
+        fwrite(&fmt, 2, 1, f); fwrite(&one, 2, 1, f); fwrite(&rate, 4, 1, f); fwrite(&br, 4, 1, f);
+        fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f); fwrite(pcm, 2, (size_t)n, f);
+        fclose(f);
+    }
+    fprintf(stderr, "Brainfuck: tune %d, 30 s, peak %.0f, rms %.0f\n", tune, peak, sqrt(sq / n));
+    exit(0);
 }
 
 /* ---------- sound ----------
@@ -233,11 +421,9 @@ static void change_level(uint8_t *tape, int kind) {
 #define SND_CELL 12320
 #define SND_MAX 48
 #define VOICES 8
-#define MIX_RATE 22050
 static int16_t *snd_pcm[SND_MAX];
 static int snd_len[SND_MAX], n_snds, snd_log;
 static struct { int id, pos; } voice[VOICES];
-static SDL_AudioDeviceID audio_dev;
 
 static void audio_cb(void *ud, Uint8 *stream, int len) {
     (void)ud;
@@ -250,6 +436,7 @@ static void audio_cb(void *ud, Uint8 *stream, int len) {
                 sum += snd_pcm[voice[v].id][voice[v].pos];
                 if (++voice[v].pos >= snd_len[voice[v].id]) voice[v].id = 0;
             }
+        sum += (int)music_sample();
         o[i] = (int16_t)(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
     }
 }
@@ -284,12 +471,16 @@ static void load_sounds(const char *base) {
         n_snds = id + 1;
     }
     fclose(f);
-    if (n_snds == 0) return;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; return; }
+    if (n_snds > 0) open_audio();
+}
+
+static void open_audio(void) {
+    if (audio_dev) return;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; n_tunes = 0; return; }
     SDL_AudioSpec want = {0}, have;
     want.freq = MIX_RATE; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512; want.callback = audio_cb;
     audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (!audio_dev) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; return; }
+    if (!audio_dev) { fprintf(stderr, "Brainfuck: no sound (%s)\n", SDL_GetError()); n_snds = 0; n_tunes = 0; return; }
     SDL_PauseAudioDevice(audio_dev, 0);
 }
 
@@ -322,6 +513,9 @@ void bf_load(uint8_t *tape, const char *path) {
         char *dot = strrchr(base, '.');
         if (dot) *dot = 0;
         load_sounds(base);
+        load_music(base);
+        if (getenv("BF_MUSICDUMP")) music_dump(getenv("BF_MUSICDUMP"));
+        if (n_tunes > 0) { open_audio(); music_play(level_cur); }
     }
     if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
         tape[12299] = (uint8_t)ask_difficulty();

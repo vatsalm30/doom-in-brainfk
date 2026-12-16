@@ -26,3 +26,7 @@ Build chain, each step reads the previous prefix and writes the next one:
 ## Sounds
 
 `game/mksounds.py WAD OUT.snd` packs the sound effects listed in `game/sounds.py`: `BFS1`, then for each id a 2 byte rate, a 4 byte length and unsigned 8 bit samples. The runtime loads `NAME.snd` next to `NAME.dat`, mixes up to 8 voices at 22050 Hz, and plays sound `id` whenever tape cell `12320 + id` is 1. `BF_NOSOUND=1` turns sound off and `BF_SOUNDLOG=1` prints every event.
+
+## Music
+
+`game/mkmusic.py WAD OUT.mus MAP ...` packs the `D_<map>` lumps of the given maps (then the intermission and title tunes) as `BFM1`, a count, and length + MUS lump for each. The runtime plays the one for the current level with a small software synthesizer (waveform and envelope follow the General MIDI family of each instrument, channel 15 is drums). `BF_NOMUSIC=1` turns it off; `BF_MUSICDUMP=file.wav BF_MUSIC_TUNE=n` renders 30 seconds of tune n to a WAV file.

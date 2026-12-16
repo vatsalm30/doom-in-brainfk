@@ -1,23 +1,37 @@
-# generated data, assembly, binaries and WADs (rebuild with build_game.sh)
-*.dat
-*.s
-*.json
+# Doom data and anything made from it: bring your own WAD, then rebuild with build_game.sh
 *.wad
 *.WAD
+*.dat
+*.json
+
+# generated assembly and Brainfuck (the five small examples below are kept)
+*.s
 *.bf
 !calculator.bf
 !triangle.bf
 !spin.bf
 !square.bf
 !square_move.bf
+
+# built programs
+/bf2macho
+/calculator
+/triangle
+/spin
+/square
+/square_move
+/cube
+/terrain
+/iso
+/fly
+/doom
+/game
+/ray
+/sprite_demo
+/sprite_scale
+/multi_sprites
+/wall_demo
+
+# misc
 __pycache__/
 .DS_Store
-bf2macho
-doom
-fly
-game
-ray
-sprite_demo
-sprite_scale
-multi_sprites
-wall_demo

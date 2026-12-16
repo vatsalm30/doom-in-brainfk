@@ -138,6 +138,7 @@ class Sprites:
                     p.copy(A[var], B[win] + 2); p.load(B[win])
                     p.clr(A[var]); p.move(B[win] + 3, [A[var]])
                 lk("EFXS", None, V["PE"], V["SIDV"]); snd.emit_var(p, B["EVW"], V["SIDV"])
+                p.add(12359)                                                       # screen flash: gold
                 p.clr(V["S"]); p.setc(V["S"], self.Z["BLANK"])
                 p.copy(V["I"], B["THSP"] + 2); p.copy(V["S"], B["THSP"] + 3); p.store(B["THSP"])
             lk("LT", V["DXL"], V["C128"], V["N1"]); lk("LT", V["DYL"], V["C128"], V["N2"])

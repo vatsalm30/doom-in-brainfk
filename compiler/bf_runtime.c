@@ -11,6 +11,7 @@
  *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
  *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
  *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
+ *   12358      the program adds the damage it did to the player (red flash), 12359 adds 1 per pickup (gold flash)
  *   12320+id   the program writes 1 to play sound number id (see game/sounds.py); the runtime clears it
  *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
  *   12313      set to 1 by the runtime after the next level was loaded (the program clears it)
@@ -89,6 +90,8 @@ static int pw = W, ph = H;          /* size of the picture on show (pixels) */
 static uint8_t *rgbbig;             /* sized mode converts into this */
 static size_t rgbbig_cap;
 static int warned;
+static int dmg_count, bonus_count;   /* screen flashes: damage taken (x100, falls 58 a tick), pickups (falls 1.7 a tick) */
+static int flash_red, flash_gold;    /* palette tint levels this tick: red 0..8, gold 0..3 */
 static unsigned frames_total, frames_sec;   /* frame counter */
 static Uint32 sec_start;
 
@@ -340,7 +343,19 @@ static int present_sized(uint8_t *tape) {      /* returns 1 if it drew the pictu
     set_size(sw, h);
     size_t need = (size_t)sw * h * 3;
     if (need > rgbbig_cap) { rgbbig = realloc(rgbbig, need); rgbbig_cap = need; }
+    uint8_t tinted[768];
     const uint8_t *pl = tape + pal;
+    if (flash_red || flash_gold) {              /* blend the palette towards red (hurt) or gold (pickup), like Doom's */
+        int lvl = flash_red ? flash_red : flash_gold;
+        double a = flash_red ? lvl * 0.1 : lvl * 0.065;
+        int tr = flash_red ? 255 : 215, tg = flash_red ? 0 : 186, tb = flash_red ? 0 : 69;
+        for (int i = 0; i < 256; i++) {
+            tinted[3 * i] = (uint8_t)(pl[3 * i] + (tr - pl[3 * i]) * a);
+            tinted[3 * i + 1] = (uint8_t)(pl[3 * i + 1] + (tg - pl[3 * i + 1]) * a);
+            tinted[3 * i + 2] = (uint8_t)(pl[3 * i + 2] + (tb - pl[3 * i + 2]) * a);
+        }
+        pl = tinted;
+    }
     for (int r = 0; r < h; r++) {
         uint8_t *o = rgbbig + (size_t)r * sw * 3;
         for (int x = 0; x < w; x++) {
@@ -401,8 +416,26 @@ static void handle(const SDL_Event *ev) {
     }
 }
 
+/* the program adds the damage it dealt to cell 12358 and 1 to cell 12359 for every pickup; Doom's flash rules follow */
+static void update_flashes(uint8_t *tape) {
+    if (bf_tape_size <= 12359) return;
+    dmg_count += tape[12358] * 100; tape[12358] = 0;
+    if (dmg_count > 10000) dmg_count = 10000;
+    if (tape[12359]) { bonus_count += 6 * tape[12359]; tape[12359] = 0; if (bonus_count > 100) bonus_count = 100; }
+    flash_red = (dmg_count / 100 + 7) / 8;
+    if (flash_red > 8) flash_red = 8;
+    flash_gold = flash_red ? 0 : (bonus_count + 7) / 8;
+    if (flash_gold > 3) flash_gold = 3;
+    dmg_count -= 58; if (dmg_count < 0) dmg_count = 0;
+    if (bonus_count > 0 && (frames_total % 2)) bonus_count--;
+    static int last_r, last_g;
+    if (snd_log && (flash_red != last_r || flash_gold != last_g)) fprintf(stderr, "Brainfuck: flash red %d gold %d\n", flash_red, flash_gold);
+    last_r = flash_red; last_g = flash_gold;
+}
+
 void bf_present(uint8_t *tape) {
     if (!win) setup();
+    update_flashes(tape);
     if (bf_tape_size >= CTRL2 + 16 && tape[CTRL2] == 1) {
         if (!present_sized(tape)) { SDL_RenderClear(ren); SDL_RenderPresent(ren); }
     } else if (tape[MODE_CELL] == 1) {

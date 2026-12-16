@@ -434,6 +434,7 @@ class Hud:
             p.copy(A["HEALTH"], W["SSU"] + 1); p.copy(W["DHW"] + 3, W["SSU"] + 2); p.load(W["SSU"])
             p.clr(A["ARMOR"]); p.move(W["DAW"] + 3, [A["ARMOR"]])
             p.clr(A["HEALTH"]); p.move(W["SSU"] + 3, [A["HEALTH"]])
+            p.copy(V["DAMG"], V["T"]); p.move(V["T"], [12358])                               # screen flash: red by damage
             lk("EQ", V["DAMG"], V["Z0"], V["PA"]); lk("EQ", V["PA"], V["Z0"], V["PA"])         # hurt at all
             lk("EQ", A["HEALTH"], V["Z0"], V["PB"])                                          # dead now
             lk("EQ", V["OLDH"], V["Z0"], V["PC"]); lk("EQ", V["PC"], V["Z0"], V["PC"])       # was alive

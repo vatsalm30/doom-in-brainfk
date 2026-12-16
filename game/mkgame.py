@@ -35,9 +35,36 @@ SPRITE_OF = {   # Doom thing type -> sprite name prefix (frame A is the standing
     76: "HDB4", 77: "HDB5", 78: "HDB6", 79: "POB1", 80: "POB2", 81: "BRS1",
 }
 START_TYPES = {1, 2, 3, 4, 11}
+MAX_THINGS = 215                                     # leaves room for the extra enemies mkact adds (at most 32)
+ENEMY_SPRITES = {"POSS", "SPOS", "TROO", "SARG", "HEAD", "SKUL", "BOSS", "BOS2", "CPOS", "SKEL", "FATT", "BSPI", "PAIN", "SSWV",
+                 "VILE", "CYBR", "SPID"}
+BLOCKING_SPRITES = {"BAR1", "COLU", "ELEC", "CBRA"}
+ITEM_TYPES = {2001, 2002, 2003, 2004, 2005, 2006, 82, 2007, 2008, 2010, 2047, 2048, 2049, 2046, 17, 8, 2011, 2012, 2013, 2014,
+              2015, 2018, 2019, 2022, 2023, 2024, 2025, 2026, 2045, 83, 5, 6, 13, 38, 39, 40}
 # manual door linedefs: special -> (key needed 0 none / 1 blue / 2 yellow / 3 red, stays open)
 DOOR_SPECIAL = {1: (0, 0), 26: (1, 0), 27: (2, 0), 28: (3, 0), 31: (0, 1), 32: (1, 1), 33: (3, 1), 34: (2, 1)}
-EXIT_SPECIAL = {11, 51}                              # exit switches (normal, secret)
+EXIT_SPECIAL = {11: 255, 51: 254}                    # exit switches -> number in the DID table (normal, secret)
+
+
+def episode_maps(names):
+    """the maps of the first episode in WAD order (E1M1..E1M9), or MAP01.. for a Doom 2 style WAD"""
+    import re
+    return [n for n in names if re.fullmatch(r"E1M\d", n)] or [n for n in names if re.fullmatch(r"MAP\d\d", n)]
+
+
+def pool_prefixes(ls, data):
+    """sprite name prefixes of every thing that can appear on any map of the episode (the sprite pool is shared, so the
+    same program can run every level with only the map data swapped)"""
+    found = set()
+    for mp in episode_maps([l[0] for l in ls]):
+        i = next(i for i, l in enumerate(ls) if l[0] == mp)
+        n, pos, size = ls[i + 1]
+        assert n == "THINGS"
+        for k in range(size // 10):
+            x, y, a, t, f = struct.unpack_from("<hhhhh", data, pos + 10 * k)
+            if t in SPRITE_OF and t not in START_TYPES and (f & 2):
+                found.add(SPRITE_OF[t])
+    return sorted(found)
 
 
 def be(v, n):
@@ -200,15 +227,15 @@ def build(wad, mapname, grid):
         for c in cells_:
             mapt[c[1] * grid + c[0]] = t; mapl[c[1] * grid + c[0]] = lvl
         doors.append(dict(sector=sec, key=key, stay=stay, tex=t, cells=cells_))
-    assert len(doors) <= 15, "more than 15 doors"
+    assert len(doors) <= 100, "more than 100 doors"
     exits = []
     switch_ids = {t for n_, t in tex_id.items() if n_.startswith("SW1")}
     for v1, v2, flags, special, tag, right, left in lines:
         if special in EXIT_SPECIAL:
             for c in raster(v1, v2):
                 t = mapt[c[1] * grid + c[0]]
-                if t in switch_ids and (c[0], c[1], t) not in exits:
-                    exits.append((c[0], c[1], t))
+                if t in switch_ids and not any(e[:2] == c for e in exits):
+                    exits.append((c[0], c[1], t, EXIT_SPECIAL[special]))
     assert len(exits) <= 16, "too many exit switch cells"
 
     common = max(set(mapt) - {0}, key=mapt.count)
@@ -236,11 +263,23 @@ def build(wad, mapname, grid):
               + be(round(a / 360 * 1024) % 1024, 2)
         kept.append({"type": t, "sprite": SPRITE_OF[t], "x": round(cx, 3), "y": round(cy, 3), "angle": a})
     ta = align(mapl_a + grid * grid)
-    recs += [(ta, be(len(kept), 2) + bytes(tl))]
+    if len(kept) > MAX_THINGS:                       # thing numbers are one byte: leave out scenery, last ones first
+        def rank(t):                                 # higher = more worth keeping
+            sp = t["sprite"]
+            if sp in ENEMY_SPRITES: return 3
+            if sp in BLOCKING_SPRITES or t["type"] in ITEM_TYPES: return 2
+            return 1
+        order = sorted(range(len(kept)), key=lambda i: (rank(kept[i]), -i))      # worst first
+        drop = set(order[:len(kept) - MAX_THINGS])
+        tl = bytearray(b"".join(bytes(tl[8 * i:8 * i + 8]) for i in range(len(kept)) if i not in drop))
+        print(f"{mapname}: {len(drop)} of {len(kept)} things left out (the limit is {MAX_THINGS})")
+        kept = [t for i, t in enumerate(kept) if i not in drop]
+    assert len(kept) <= 255, "more than 255 things"
+    recs += [(ta, (be(len(kept), 2) + bytes(tl)).ljust(2 + 8 * 255, b"\0"))]       # fixed size: every map has the same layout
     # --- door tables. DID: [y][x] 256 per row, door number 1..15 or 255 for an exit switch. DCX, DCY: [cell k][door],
     #     DCNT/DTEX/DKEY/DSTAY: [door], DST: [door] the state the program keeps (0 closed, 1..250 open for that many
     #     ticks, 251 stays open), SWON: texture -> the same switch switched on, EXX/EXY/EXT: the exit switch cells.
-    top = align(ta + 2 + len(tl))
+    top = align(ta + 2 + 8 * 255)
     did = bytearray(65536)
     dcx, dcy = bytearray(4096), bytearray(4096)
     dcnt, dtex, dkey, dstay = (bytearray(256) for _ in range(4))
@@ -250,9 +289,9 @@ def build(wad, mapname, grid):
             dcx[k * 256 + i], dcy[k * 256 + i] = cx, cy
             did[cy * 256 + cx] = i
     exx, exy, ext = bytearray(256), bytearray(256), bytearray(256)
-    for i, (cx, cy, t) in enumerate(exits, 1):
+    for i, (cx, cy, t, kind) in enumerate(exits, 1):
         exx[i], exy[i], ext[i] = cx, cy, t
-        did[cy * 256 + cx] = 255
+        did[cy * 256 + cx] = kind
     swon = bytearray(256)
     for n_, t in tex_id.items():
         if n_.startswith("SW1") and ("SW2" + n_[3:]) in tex_id:
@@ -269,7 +308,7 @@ def build(wad, mapname, grid):
     out.update(door=door, doors=[dict(sector=d["sector"], key=d["key"], stay=d["stay"], tex=d["tex"], cells=d["cells"]) for d in doors],
                exits=exits)
     out.update(map=mapname, grid=grid, cell_units=size, map_header=mh, mapt=mapt_a, mapl=mapl_a,
-               start=[px, py, ang], things_addr=ta, things=kept, unknown_textures=sorted(unknown),
+               start=[px, py, ang], things_addr=ta, things=kept, pool_prefixes=pool_prefixes(ls, data), unknown_textures=sorted(unknown),
                angle_note="angle unit 1/1024 turn, counter clockwise from east as in Doom; cell rows run south (y down)",
                end=align(top))
     assert out["end"] < (1 << 24), "does not fit in 16 MB"

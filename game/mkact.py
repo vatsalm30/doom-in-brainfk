@@ -19,6 +19,7 @@ Tables:
   weapon tables         see below"""
 import json, math, struct, sys
 import mkassets as A
+from level_blocks import HDR, header_bytes
 
 PICH = 120
 NCOL = 80
@@ -99,8 +100,8 @@ def build(wad, prefix_in, prefix_out):
     base_id = {}
     for K in KINDS:
         pf, ek, fl = K["pf"], K["ek"], K["fl"]
-        if pf in ids:
-            a1 = ids[pf]; rest = fl
+        if pf in ids:                               # the map has this monster: its standing sprite is already in the pool
+            a1 = ids[pf]; rest = [f for f in fl if f != "A1"]
         else:
             a1 = frame_id[pf + fl[0]]; rest = fl[1:]
         base_id[pf] = a1
@@ -223,6 +224,7 @@ def build(wad, prefix_in, prefix_out):
     place("BKXS", xs); place("BKHP", hp)
     sxx, syy, saa = G["start"]
     Z["start"] = [int(sxx * 256), int(syy * 256), saa]
+    recs.append((HDR, header_bytes(N, G["door"]["ND"], G["door"]["NEX"], Z["start"])))
 
     # ---- what stops walkers: the map, blocking decorations (1) and living enemies (255, kept up to date by the program)
     mapb = bytearray(mapt)

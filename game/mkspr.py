@@ -32,7 +32,7 @@ def build(prefix_in="ray", prefix_out="spr"):
 
     # ---- sprites
     sprites = G["sprites"]
-    prefixes = sorted({t["sprite"] for t in G["things"]})
+    prefixes = sorted(set(G["pool_prefixes"]) | {t["sprite"] for t in G["things"]})   # the whole episode's sprites
     chosen = {}
     for pf in prefixes:
         for cand in (pf + "A1", pf + "A0", pf + "B0", pf + "B1"):

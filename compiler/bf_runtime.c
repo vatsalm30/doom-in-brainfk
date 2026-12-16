@@ -11,6 +11,8 @@
  *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
  *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
  *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
+ *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
+ *   12313      set to 1 by the runtime after the next level was loaded (the program clears it)
  *   12299      difficulty 0..3, written once at the start when the data file has the marker DIFQ at 12300
  *
  * Indexed mode, for programs whose picture lives somewhere else on the tape:
@@ -43,6 +45,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -164,7 +167,7 @@ static int ask_difficulty(void) {
 
 /* Load a data file onto the tape: "BFD1", then records of (address, length, bytes), numbers are
  * 4 byte big endian. Called at the start of programs compiled with -d. */
-void bf_load(uint8_t *tape, const char *path) {
+static void load_records(uint8_t *tape, const char *path) {
     FILE *f = fopen(path, "rb");
     uint8_t h[8];
     if (!f) { fprintf(stderr, "Brainfuck: cannot open the data file %s\n", path); exit(1); }
@@ -181,6 +184,47 @@ void bf_load(uint8_t *tape, const char *path) {
         }
     }
     fclose(f);
+}
+
+/* Levels. Next to the data file NAME.dat there can be NAME.levels (the number of levels, then for each level the one that
+ * follows its normal exit, then the one that follows its secret exit) and NAME.L<k>.lvl, the changes to the tape that
+ * make level k (same record format). The program asks for the next level by writing 1 (normal exit) or 2 (secret exit)
+ * into cell 12312; after the swap the runtime sets cell 12313 to 1 so that the program starts the level. */
+static char data_base[4096];
+static int n_levels, level_cur;
+static uint8_t next_normal[256], next_secret[256];
+
+static void read_levels(const char *path) {
+    snprintf(data_base, sizeof data_base, "%s", path);
+    char *dot = strrchr(data_base, '.');
+    if (dot) *dot = 0;
+    char name[4200];
+    snprintf(name, sizeof name, "%s.levels", data_base);
+    FILE *f = fopen(name, "r");
+    if (!f) return;
+    int n = 0, v;
+    if (fscanf(f, "%d", &n) != 1 || n < 1 || n > 255) { fclose(f); return; }
+    for (int i = 0; i < n; i++) { if (fscanf(f, "%d", &v) != 1) { fclose(f); return; } next_normal[i] = (uint8_t)v; }
+    for (int i = 0; i < n; i++) { if (fscanf(f, "%d", &v) != 1) { fclose(f); return; } next_secret[i] = (uint8_t)v; }
+    fclose(f);
+    n_levels = n;
+}
+
+static void change_level(uint8_t *tape, int kind) {
+    if (n_levels > 0) {
+        int next = (kind == 2 ? next_secret : next_normal)[level_cur];
+        char name[4300];
+        snprintf(name, sizeof name, "%s.L%d.lvl", data_base, next);
+        load_records(tape, name);
+        level_cur = next;
+        fprintf(stderr, "Brainfuck: level %d of %d\n", level_cur + 1, n_levels);
+    }
+    tape[12313] = 1;
+}
+
+void bf_load(uint8_t *tape, const char *path) {
+    load_records(tape, path);
+    read_levels(path);
     if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
         tape[12299] = (uint8_t)ask_difficulty();
 }
@@ -313,6 +357,12 @@ void bf_present(uint8_t *tape) {
     mouse_dx = 0;
     tape[MOUSE_CELL + 1] = (uint8_t)(int8_t)(mouse_dy > 127 ? 127 : mouse_dy < -127 ? -127 : mouse_dy);
     mouse_dy = 0;
+
+    if (bf_tape_size > 12313 && tape[12312]) {          /* the program asks for the next level */
+        int kind = tape[12312];
+        tape[12312] = 0;
+        change_level(tape, kind);
+    }
 
     /* testing aid: BF_POKE="frame:cell=value,cell=value;frame:..." sets tape cells (after the inputs above were written) */
     static const char *poke; static int poke_init;

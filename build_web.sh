@@ -12,10 +12,12 @@ command -v emcc >/dev/null || { echo "emcc not found: brew install emscripten"; 
 
 ./bf2macho -C -d act.dat game.bf game_c.c
 mkdir -p web
-cp act.dat web/act.dat
+FILES="act.dat act.levels $(ls act.L*.lvl 2>/dev/null)"
+PRELOAD=""
+for f in $FILES; do cp "$f" "web/$f"; PRELOAD="$PRELOAD --preload-file web/$f@$f"; done
 emcc -O2 game_c.c "$ROOT/compiler/bf_c_main.c" "$ROOT/compiler/bf_runtime.c" \
      -sUSE_SDL=2 -sINITIAL_MEMORY=64MB -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=0 \
-     --preload-file web/act.dat@act.dat --shell-file "$ROOT/web/shell.html" -o web/index.html
-rm -f web/act.dat
+     $PRELOAD --shell-file "$ROOT/web/shell.html" -o web/index.html
+for f in $FILES; do rm -f "web/$f"; done
 echo "built build/web/ (index.html, index.js, index.wasm, index.data)"
 echo "serve it:  cd build/web && python3 -m http.server 8000   then open http://localhost:8000/?d=2"

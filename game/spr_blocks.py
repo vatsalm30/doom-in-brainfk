@@ -7,6 +7,7 @@ class Sprites:
     def __init__(self, p, cells, G, A):
         """p: writer, cells: allocator, G: spr.json, A: dict of the wall block's variables (PXH PXL PYH PYL VAH VAL)"""
         self.p, self.G, self.A = p, G, A
+        self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.R, self.S, self.F, self.Z = G["ray"], G["spr"], G["flr"], G["act"]
         self.CMAP, self.PICBUF = G["colormap_addr"], G["picbuf_addr"]
         wb = ["ADD", "CAR", "MULH", "MULL", "LT", "EQ", "NOT", "HTF", "CEN", "TG0", "TG1", "TG2", "TG3", "TG4",
@@ -118,7 +119,7 @@ class Sprites:
             p.sub(V["TA"])
             for w, _ in tg: p.sub(B[w] + 1)
         p.clr(V["LN"]); p.clr(V["I"]); p.add(V["I"])
-        p.setc(V["CNTI"], S["NTHINGS"])
+        self.hdr.read(0, V["CNTI"])
         with p.loop(V["CNTI"]):
             p.sub(V["CNTI"])
             for w, d in (("THXH", "TXH"), ("THXL", "TXL"), ("THYH", "TYH"), ("THYL", "TYL"), ("THSP", "S")):

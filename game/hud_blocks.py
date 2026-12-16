@@ -4,12 +4,14 @@ the enemies: walking, attacking, animation, and the restart after death (block M
 A copy ('=') reaches only 256 cells back, so each block has its windows first and its variables after them, and the blocks
 only talk through the tape tables or through 'move' (which has no such limit)."""
 from spr_blocks import DEPTH, LISTH, LISTC, LISTS, LISTI
+from level_blocks import H_N, H_N1, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 
 class Hud:
     def __init__(self, p, cells, G, A, SP):
         """A: main variables (MOVE, MOVE2, LVP, HEALTH, ARMOR, AMMO, SHELLS, HAVES, HAVEC, WPN), SP: Sprites (its list length)"""
         self.p, self.G, self.A, self.SP = p, G, A, SP
+        self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.on_restart = None                      # called while restarting (the doors close, the keys go)
         self.R, self.S, self.H, self.Z = G["ray"], G["spr"], G["hud"], G["act"]
 
@@ -109,10 +111,11 @@ class Hud:
         p.setc(W["FR"], Z["FR"] >> 16); p.setc(W["LPW"], Z["LERP"] >> 16)
         p.setc(W["SSU"], Z["SSUB"] >> 16); p.setc(W["DAW"], Z["DA"] >> 16); p.setc(W["DHW"], Z["DHL"] >> 16)
         for nm, v in (("K2", 2), ("K32", 32), ("K63", 63), ("K80", 80), ("K127", 127), ("K255", 255), ("K208", 208), ("K48", 48),
-                      ("KN1", Z["N"] + 1), ("BLANKV", Z["BLANK"]), ("K130", 130)):
+                      ("BLANKV", Z["BLANK"]), ("K130", 130)):
             p.setc(V[nm], v)
         self.tab(W["NEVW"], Z["NEVT"]); self.tab(W["HFW"], Z["HFT"])
         p.setc(W["DSW"], Z["DMGS"] >> 16); p.setc(W["DSW"] + 1, (Z["DMGS"] >> 8) & 255)
+        self.hdr.read(H_N1, V["KN1"])
         p.note("Difficulty: written by the runtime into cell 12299")
         p.clr(V["DIFF"]); p.move(12299, [V["DIFF"]])
         self.difficulty()
@@ -281,10 +284,13 @@ class Hud:
         if_(V["F"], hit)
 
     # ------------------------------------------------------------------ restart after death
-    def restart(self):
+    def restart(self, keep_stats=False):
+        """start the level over: player at the start, things as they were, doors closed. After a death everything
+        is reset; on the way to the next level (keep_stats) health, armor, ammo and weapons stay."""
         p, V, W, A, Z, S = self.p, self.MV, self.MW, self.A, self.Z, self.S
         lk, if_ = self.lkw(W), self.if_
         p.note("Restart: player, things")
+        self.hdr.read(H_N1, V["KN1"])
 
         def marks(value):
             p.clr(V["J"]); p.add(V["J"]); p.copy(V["NEV"], V["JC"])
@@ -298,17 +304,17 @@ class Hud:
                 p.add(V["J"])
         marks(0)
         if self.on_restart: self.on_restart()
-        for nm, v in (("HEALTH", Z["health0"]), ("ARMOR", Z["armor0"]), ("AMMO", Z["ammo0"]), ("SHELLS", 0), ("HAVES", 0),
-                      ("HAVEC", 0), ("WPN", 0)):
-            p.clr(A[nm]); p.setc(A[nm], v)
-        px, py, va = Z["start"]
-        for nm, v in (("PXH", px >> 8), ("PXL", px & 255), ("PYH", py >> 8), ("PYL", py & 255), ("VAH", va >> 8),
-                      ("VAL", va & 255), ("SI", 36)):
-            p.clr(A[nm]); p.setc(A[nm], v)
+        if not keep_stats:
+            for nm, v in (("HEALTH", Z["health0"]), ("ARMOR", Z["armor0"]), ("AMMO", Z["ammo0"]), ("SHELLS", 0), ("HAVES", 0),
+                          ("HAVEC", 0), ("WPN", 0)):
+                p.clr(A[nm]); p.setc(A[nm], v)
+        for nm, idx in (("PXH", H_PXH), ("PXL", H_PXL), ("PYH", H_PYH), ("PYL", H_PYL), ("VAH", H_VAH), ("VAL", H_VAL)):
+            self.hdr.read(idx, A[nm])
+        p.clr(A["SI"]); p.setc(A["SI"], 36)
         p.clr(self.WV["FC"])
         pairs = [(S["THXH"], Z["BKTHXH"]), (S["THXL"], Z["BKTHXL"]), (S["THYH"], Z["BKTHYH"]), (S["THYL"], Z["BKTHYL"]),
                  (S["THSP"], Z["BKTHSP"]), (Z["XSB"], Z["BKXS"]), (Z["HPB"], Z["BKHP"])]
-        p.clr(V["RI"]); p.add(V["RI"]); p.setc(V["RC"], Z["N"])
+        p.clr(V["RI"]); p.add(V["RI"]); self.hdr.read(H_N, V["RC"])
         with p.loop(V["RC"]):
             p.sub(V["RC"])
             for live, bk in pairs:

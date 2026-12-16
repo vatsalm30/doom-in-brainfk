@@ -11,6 +11,8 @@
 | 12297 | 1 while Space, R or the left mouse button is held |
 | 12298 | weapon key 1, 2 or 3 pressed since the last `#` |
 | 12299 | difficulty 0..3, written once at start when the data file has the marker `DIFQ` at 12300 |
+| 12312 | the program writes 1 (normal exit) or 2 (secret exit) to ask for the next level |
+| 12313 | set to 1 by the runtime after the next level was loaded |
 | 12308, 12309 | mouse movement since the last `#`, signed bytes (x, then y, down is positive) |
 
 Sized picture mode uses a control block at tape address `0x20000` (width, height, picture address, pitch,

@@ -1,6 +1,6 @@
 # Doom in Brainfuck
 
-A first-person Doom-style shooter written entirely in Brainfuck. It reads the real `doom1.wad` (level E1M1, wall
+A first-person Doom-style shooter written entirely in Brainfuck. It reads the real `doom1.wad` (all nine levels of episode 1, wall
 textures, sprites, weapon and status bar) and runs as a native program, with the engine itself being generated
 Brainfuck code and not C or assembly.
 
@@ -14,14 +14,17 @@ It comes with the tools needed to run Brainfuck at that size:
 
 - Textured walls, floors and ceilings, with light that fades with distance.
 - Look left, right, up and down with the mouse.
-- Doors you open with Use, key doors (keys are picked up), and the exit switch.
+- All nine episode 1 levels: the exit switch takes you to the next one (E1M3 also has the secret exit to E1M9),
+  keeping your health, armor, ammo and weapons.
+- Doors you open with Use and key doors (keys are picked up).
 - Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up.
 - Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
 - Difficulty 0 to 3 (0 means you cannot die).
 
-It is a tech demo, not a full port: one level, front-facing sprites only, no sound, enemies do not open doors or avoid each other
-perfectly. The exit switch ends the level and starts it over (there is no second level yet), and the keys you hold are
-not shown on the status bar yet.
+It is a tech demo, not a full port: front-facing sprites only, no sound, enemies do not open doors or avoid each other
+perfectly. The keys you hold are not shown on the status bar yet. Levels with more than 215 things (E1M3, E1M5, E1M6,
+E1M7) lose some scenery because thing numbers are one byte. Only zombieman, shotgunner, imp and demon move and
+attack; the other monsters stand still.
 
 ## Requirements
 
@@ -33,7 +36,7 @@ not shown on the status bar yet.
 
 ## Build and run
 
-    make game              # same as ./build_game.sh wads/doom1.wad E1M1
+    make game              # same as ./build_game.sh wads/doom1.wad (all levels); add a map name to build just that one
     ./build/game           # asks for the difficulty, or: ./build/game 2
 
 Everything generated (compiler, data tables, assembly, programs) goes into `build/`, about 13 MB of tape data for
@@ -73,6 +76,15 @@ checked in a browser yet, so frame rate and mouse look there are untested.
 
 The bigger demos (terrain, isometric view, fly-over, sprites, textured walls) are written by the `gen_*.py` scripts
 in `examples/`. See [docs/examples.md](docs/examples.md) for how to build and run each one.
+
+## How levels work
+
+One Brainfuck program runs every level. `game/mklevels.py` builds each map with the same layout (the same tables at the
+same addresses, and one sprite pool for the whole episode), checks that the program it generates is identical for every
+map, and writes the first map as `build/act.dat` plus one overlay per level (`act.L<k>.lvl`): the 256 byte blocks of the
+tape that differ between levels. The numbers that differ (how many things, where the player starts) sit in a small
+header in the tape (`game/level_blocks.py`). When you press an exit switch the program writes to cell 12312, the runtime
+swaps in the next overlay and sets cell 12313, and the program starts the level.
 
 ## How doors work
 

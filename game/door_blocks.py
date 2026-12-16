@@ -13,6 +13,8 @@ switched on texture and, two seconds later, the level starts over (the same code
 Everything here talks to the main variables with 'copy' forwards and 'move' backwards (a copy reaches only 256
 cells back), like the other blocks."""
 
+from level_blocks import H_ND, H_NEX
+
 OPEN_TICKS, STAY_STATE, RETRY_TICKS, EXIT_TICKS = 240, 251, 30, 120
 
 
@@ -20,14 +22,15 @@ class Doors:
     def __init__(self, p, cells, G, A):
         self.p, self.G, self.A = p, G, A
         self.D, self.R = G["door"], G["ray"]
+        self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.hud_restart = None
         wn = ["LT", "EQ", "ADD", "DID", "DCX", "DCY", "DCNT", "DTEX", "DKEY", "DSTAY", "DST", "MT", "MB", "SWON",
               "EXX", "EXY", "EXT"]
         self.W = {n: cells(4) for n in wn}
-        vn = ["Z0", "K1", "K2", "K3", "C128", "C251", "C255", "ND", "NEX",
+        vn = ["Z0", "K1", "K2", "K3", "C128", "C251", "C254", "ND", "NEX",
               "USE", "HX", "HY", "HH", "HL", "ID", "NEAR", "NZ", "GO", "GOD", "GOE", "ISEX", "NOTEX",
               "ST", "CL", "NEED", "OK", "STAY", "NEWST", "TEXV", "ONV",
-              "K", "CNT", "X", "Y", "I", "CNTI", "PXH", "PYH", "BLK", "FREE", "TX", "EXITT",
+              "K", "CNT", "X", "Y", "I", "CNTI", "PXH", "PYH", "BLK", "FREE", "TX", "EXITT", "EXITK",
               "F1", "F2", "F3", "F4", "F5", "T", "EL", "N1", "N2", "N3", "N4", "N5", "N6"]
         self.V = {n: cells() for n in vn}
 
@@ -67,9 +70,12 @@ class Doors:
         p.setc(W["DCX"], D["DCX"] >> 16); p.setc(W["DCY"], D["DCY"] >> 16)
         for nm in ("DCNT", "DTEX", "DKEY", "DSTAY", "DST", "SWON", "EXX", "EXY", "EXT"):
             self.tab(nm, D[nm])
-        for nm, v in (("K1", 1), ("K2", 2), ("K3", 3), ("C128", 128), ("C251", STAY_STATE), ("C255", 255),
-                      ("ND", D["ND"]), ("NEX", D["NEX"])):
+        for nm, v in (("K1", 1), ("K2", 2), ("K3", 3), ("C128", 128), ("C251", STAY_STATE), ("C254", 254)):
             p.setc(V[nm], v)
+        self.counts()
+
+    def counts(self):
+        self.hdr.read(H_ND, self.V["ND"]); self.hdr.read(H_NEX, self.V["NEX"])
 
     # ------------------------------------------------------------------ writing the map
     def put(self, xv, yv, valv=None):
@@ -111,7 +117,7 @@ class Doors:
         lk("DID", V["HY"], V["HX"], V["ID"])
         lk("EQ", V["ID"], V["Z0"], V["F1"]); lk("EQ", V["F1"], V["Z0"], V["NZ"])
         lk("ADD", V["USE"], V["NEAR"], V["F2"]); lk("ADD", V["F2"], V["NZ"], V["F3"]); lk("EQ", V["F3"], V["K3"], V["GO"])
-        lk("EQ", V["ID"], V["C255"], V["ISEX"]); lk("EQ", V["ISEX"], V["Z0"], V["NOTEX"])
+        lk("LT", V["ID"], V["C254"], V["NOTEX"]); lk("EQ", V["NOTEX"], V["Z0"], V["ISEX"])      # 254, 255: exit switches
         lk("ADD", V["GO"], V["ISEX"], V["F4"]); lk("EQ", V["F4"], V["K2"], V["GOE"])
         lk("ADD", V["GO"], V["NOTEX"], V["F5"]); lk("EQ", V["F5"], V["K2"], V["GOD"])
         if_(V["GOD"], self.door_use)
@@ -141,7 +147,9 @@ class Doors:
         def counting():
             p.sub(V["EXITT"])
             lk("EQ", V["EXITT"], V["Z0"], V["F3"])
-            if_(V["F3"], self.hud_restart)
+            def go():                                       # ask the runtime for the next level (cell 12312)
+                p.clr(12312); p.move(V["EXITK"], [12312])
+            if_(V["F3"], go)
         if_(V["F2"], counting)
 
     def door_use(self):
@@ -205,6 +213,9 @@ class Doors:
                 p.copy(V["HY"], self.W["MT"] + 1); p.copy(V["HX"], self.W["MT"] + 2)
                 p.copy(V["ONV"], self.W["MT"] + 3); p.store(self.W["MT"])
                 p.clr(V["EXITT"]); p.setc(V["EXITT"], EXIT_TICKS)
+                p.clr(V["EXITK"]); p.add(V["EXITK"])                      # 1 normal exit, 2 secret exit
+                lk("EQ", V["ID"], V["C254"], V["F4"])
+                if_(V["F4"], lambda: p.add(V["EXITK"]))
             if_(V["F3"], on)
         if_(V["F1"], switch)
 
@@ -213,6 +224,7 @@ class Doors:
         p, V, A, D = self.p, self.V, self.A, self.D
         lk = self.lk
         p.note("Doors: closed again, no keys, switch off")
+        self.counts()
         p.clr(V["I"]); p.add(V["I"]); p.copy(V["ND"], V["CNTI"])
         with p.loop(V["CNTI"]):
             p.sub(V["CNTI"])

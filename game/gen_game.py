@@ -18,6 +18,7 @@ from gen_terrain import P, finish
 from spr_blocks import Sprites, DEPTH
 from hud_blocks import Hud
 from door_blocks import Doors
+from level_blocks import Header, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 G = json.load(open("act.json"))
 R = G["ray"]
@@ -61,14 +62,17 @@ def build():
           "MVXLW", "MVXHW", "MVYLW", "MVYHW", "MNLW", "MNHW",
           "DPW", "CHI_W", "CMID_W", "CLASS_W", "VT", "ROWTOP", "K0", "NPIX", "COLLO", "COLMIDT", "TEXEL", "CM", "ST", "STC", "MAPBW"]
     W = {nm: cells(4) for nm in wn}
-    for nm in ("KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40"):     # after the windows: a copy reaches
+    for nm in ("KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
         V[nm] = cells()                                                          # only 256 cells back
+    HDR = Header(p, cells)
     SP = Sprites(p, cells, G, V)
+    SP.hdr = HDR
     build.V = V
     HUD = Hud(p, cells, G, V, SP)
+    HUD.hdr = HDR
     build.HUD = HUD
     DOORS = Doors(p, cells, G, V)
-    DOORS.hud_restart = HUD.restart
+    DOORS.hdr = HDR
     HUD.on_restart = DOORS.reset
     build.DOORS = DOORS
 
@@ -134,10 +138,7 @@ def build():
     const(W["CM"], CMAP >> 16)
     const(W["ST"], PICBUF >> 16)
     const(V["CEILC"], CEIL_IDX); const(V["FLOORC"], FLOOR_IDX)
-    sx, sy, sa = G["start"]
-    px, py = int(sx * 256), int(sy * 256)
-    for nm, v in (("PXH", px >> 8), ("PXL", px & 255), ("PYH", py >> 8), ("PYL", py & 255), ("VAH", sa >> 8),
-                  ("VAL", sa & 255), ("TURNL", TURN), ("TURNH", 0), ("TURNRL", (-TURN) & 255), ("TURNRH", 255)):
+    for nm, v in (("TURNL", TURN), ("TURNH", 0), ("TURNRL", (-TURN) & 255), ("TURNRH", 255)):
         const(V[nm], v)
     const(V["FOREVER"], 1)
     const(V["C127"], 127)
@@ -161,6 +162,9 @@ def build():
     const(W["STC"], PICBUF >> 16)
     for k, nm in enumerate(("DCX", "DCY")):
         const(DCW[nm], F["DC"] >> 16); const(DCW[nm] + 1, ((F["DC"] >> 8) & 255) + 4 * k)
+    HDR.setup()
+    for nm, idx in (("PXH", H_PXH), ("PXL", H_PXL), ("PYH", H_PYH), ("PYL", H_PYL), ("VAH", H_VAH), ("VAL", H_VAL)):
+        HDR.read(idx, V[nm])                        # the start of the level comes from the level header
     SP.setup()
     HUD.setup()
     DOORS.setup()
@@ -168,6 +172,9 @@ def build():
 
     # ------------------------------------------------------------------ frame loop
     with p.loop(V["FOREVER"]):
+        p.note("A new level was loaded by the runtime (cell 12313): start it")
+        p.clr(V["NEWL"]); p.move(12313, [V["NEWL"]])
+        if_(V["NEWL"], lambda: HUD.restart(keep_stats=True))
         p.note("Mouse turns")
         p.clr(V["MDX"]); p.move(12308, [V["MDX"]])
         lk(W["MNLW"], None, V["MDX"]); lk(W["MNHW"], None, V["MDX"])

@@ -16,7 +16,7 @@ COMPILER  = $(BUILD)/bf2macho
 RUNTIME   = compiler/bf_runtime.c
 SDL_FLAGS = $(shell sdl2-config --cflags --libs)
 WAD      ?= wads/doom1.wad
-MAP      ?= E1M1
+MAP      ?=
 
 EXAMPLES := $(basename $(notdir $(wildcard examples/basic/*.bf)))
 PROGS    := $(addprefix $(BUILD)/,$(EXAMPLES))
@@ -41,7 +41,7 @@ $(PROGS): $(BUILD)/%: $(BUILD)/%.s $(RUNTIME)
 	$(CLANG) -O2 -o $@ $< $(RUNTIME) $(SDL_FLAGS)
 
 game:
-	./build_game.sh "$(WAD)" "$(MAP)"
+	./build_game.sh "$(WAD)" $(MAP)
 
 web:
 	./build_web.sh

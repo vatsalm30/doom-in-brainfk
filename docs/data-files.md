@@ -18,3 +18,7 @@ Build chain, each step reads the previous prefix and writes the next one:
     game/mkact.py     doom1.wad hud act
 
 `build_game.sh` runs all of these inside `build/`.
+
+## Level overlays
+
+`game/mklevels.py WAD build [MAP ...]` writes `act.dat` (the first level), `act.levels` (the number of levels, then the level that follows each one's normal exit and its secret exit) and `act.L<k>.lvl` for each level k: the same record format, holding only the 256 byte blocks that differ between levels. The runtime applies one when the program writes 1 (normal exit) or 2 (secret exit) to tape cell 12312, then sets cell 12313.

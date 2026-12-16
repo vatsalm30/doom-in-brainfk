@@ -1,5 +1,7 @@
 # Doom in Brainfuck
 
+**Play it in the browser: https://vatsalm30.github.io/doom-in-brainfk/** (built from the shareware `doom1.wad`)
+
 A first-person Doom-style shooter written entirely in Brainfuck. It reads the real `doom1.wad` (all nine levels of episode 1, wall
 textures, sprites, weapon and status bar) and runs as a native program, with the engine itself being generated
 Brainfuck code and not C or assembly.

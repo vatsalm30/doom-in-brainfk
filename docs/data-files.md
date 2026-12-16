@@ -9,10 +9,12 @@ trailing byte makes the loader refuse the file.
 
 Build chain, each step reads the previous prefix and writes the next one:
 
-    mkassets.py  doom1.wad assets
-    mkgame.py    doom1.wad E1M1 game
-    mkray.py     game ray
-    mkspr.py     ray spr
-    mkflr.py     doom1.wad spr flr
-    mkhud.py     doom1.wad flr hud
-    mkact.py     doom1.wad hud act
+    game/mkassets.py  doom1.wad assets
+    game/mkgame.py    doom1.wad E1M1 game
+    game/mkray.py     game ray
+    game/mkspr.py     ray spr
+    game/mkflr.py     doom1.wad spr flr
+    game/mkhud.py     doom1.wad flr hud
+    game/mkact.py     doom1.wad hud act
+
+`build_game.sh` runs all of these inside `build/`.

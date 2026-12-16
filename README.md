@@ -6,9 +6,9 @@ Brainfuck code and not C or assembly.
 
 It comes with the tools needed to run Brainfuck at that size:
 
-- `bf2macho.c`: a Brainfuck to ARM64 compiler with a few extra commands (below).
-- `bf_runtime.c`: a small SDL2 runtime that opens the window and passes keys and mouse movement to the program.
-- `gen_*.py`, `mk*.py`: Python generators that write the Brainfuck program and build its data tables from the WAD.
+- `compiler/bf2macho.c`: a Brainfuck to ARM64 compiler with a few extra commands (below).
+- `compiler/bf_runtime.c`: a small SDL2 runtime that opens the window and passes keys and mouse movement to the program.
+- `game/`: Python generators that build the data tables from the WAD and write the game's Brainfuck program.
 
 ## What the game has
 
@@ -26,16 +26,16 @@ not avoid each other perfectly.
 - A Mac with Apple Silicon (the compiler writes ARM64 assembly) and `clang`.
 - SDL2: `brew install sdl2`
 - Python 3.
-- `doom1.wad` in this folder. It is not included. The shareware WAD can be downloaded freely, or use the one from
+- `doom1.wad` in the `wads/` folder. It is not included. The shareware WAD can be downloaded freely, or use the one from
   a copy of Doom you own.
 
 ## Build and run
 
-    make game          # same as ./build_game.sh doom1.wad E1M1
-    ./game             # asks for the difficulty, or: ./game 2
+    make game              # same as ./build_game.sh wads/doom1.wad E1M1
+    ./build/game           # asks for the difficulty, or: ./build/game 2
 
-The first build takes a while because it generates several large data tables (about 13 MB of tape data).
-Click the window to capture the mouse.
+Everything generated (compiler, data tables, assembly, programs) goes into `build/`, about 13 MB of tape data for
+the game. Click the window to capture the mouse.
 
 | Input | Action |
 |---|---|
@@ -47,7 +47,7 @@ Click the window to capture the mouse.
 | Space or R when dead | restart |
 | Esc | quit |
 
-Difficulty: `./game 0` you cannot die and no extra enemies, `1` easy (half damage), `2` normal, `3` hard (most
+Difficulty: `./build/game 0` you cannot die and no extra enemies, `1` easy (half damage), `2` normal, `3` hard (most
 enemies). With no argument the game asks in the terminal.
 
 ## The small demos
@@ -56,8 +56,8 @@ enemies). With no argument the game asks in the terminal.
 
     make run P=calculator
 
-The bigger demos (terrain, isometric view, fly-over, sprites, textured walls) are made by the matching
-`gen_*.py` scripts; each one's docstring says how to build it.
+The bigger demos (terrain, isometric view, fly-over, sprites, textured walls) are written by the `gen_*.py` scripts
+in `examples/`. See [docs/examples.md](docs/examples.md) for how to build and run each one.
 
 ## Brainfuck extensions
 
@@ -78,19 +78,34 @@ read through `@`. See [docs/tape-layout.md](docs/tape-layout.md) and [docs/data-
 ## How it is put together
 
     doom1.wad
-       |  mkassets.py   sprites, textures, flats
-       |  mkgame.py     map, textures, things
-       |  mkray.py      ray caster tables, walking, mouse
-       |  mkspr.py      sprite tables
-       |  mkflr.py      floors, ceilings, looking up and down
-       |  mkhud.py      weapon, status bar
-       |  mkact.py      enemies, items, damage, weapons
+       |  game/mkassets.py   sprites, textures, flats
+       |  game/mkgame.py     map, textures, things
+       |  game/mkray.py      ray caster tables, walking, mouse
+       |  game/mkspr.py      sprite tables
+       |  game/mkflr.py      floors, ceilings, looking up and down
+       |  game/mkhud.py      weapon, status bar
+       |  game/mkact.py      enemies, items, damage, weapons
        v
-    act.dat  +  gen_game.py (with spr_blocks.py, hud_blocks.py)  ->  game.bf
+    act.dat  +  game/gen_game.py (with spr_blocks.py, hud_blocks.py)  ->  game.bf
        |  bf2macho -S -d act.dat game.bf game.s
-       |  clang ... bf_runtime.c -> ./game
+       |  clang ... compiler/bf_runtime.c -> build/game
 
-The `*_model.py` files are Python reference versions of the early stages that the Brainfuck output was compared with.
+The `*_model.py` files in `examples/` are Python reference versions of the early stages that the Brainfuck output
+was compared with.
+
+## Repository layout
+
+    compiler/    bf2macho.c (the compiler), bf_runtime.c (SDL2 runtime)
+    lib/         gen_terrain.py: the shared Brainfuck writer (class P) used by every generator
+    game/        the game: data builders (mk*.py), gen_game.py and its blocks (spr_blocks.py, hud_blocks.py)
+    examples/
+      basic/     calculator, triangle, square, spinning and moving shapes, cube
+      3d/        isometric terrain, fly-over, flat coloured Doom level, WAD to level converter
+      sprites/   sprite demos (loading, scaling, several) and their reference models
+      walls/     textured walls and the first textured ray caster
+    docs/        tape layout, data file format, how to build the examples
+    wads/        put doom1.wad here (not in the repository)
+    build/       all generated files (not in the repository)
 
 ## Notes
 

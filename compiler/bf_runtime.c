@@ -88,6 +88,9 @@ static uint8_t held[4];             /* up, down, left, right */
 static uint8_t pressed;             /* Space or R went down since the last #  */
 static int mouse_dx, mouse_dy;      /* mouse movement since the last # */
 static int fire_held, weapon_req, use_req, map_req;
+static int menu_phase = 2;          /* 0 title screen, 1 skill menu, 2 playing */
+static int menu_sel = 2;            /* highlighted skill 0..4 while the menu shows */
+static int nav_up, nav_down;        /* arrow up / down pressed since the last # (menu navigation) */
 static uint8_t rgb[W * H * 3];      /* indexed mode converts into this */
 static int pw = W, ph = H;          /* size of the picture on show (pixels) */
 static uint8_t *rgbbig;             /* sized mode converts into this */
@@ -109,6 +112,15 @@ static void draw(void) {
     SDL_Rect dst = {off_x * scale, off_y * scale, pw * scale, ph * scale};
     SDL_RenderClear(ren);
     SDL_RenderCopyEx(ren, tex, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
+    if (menu_phase == 1) {                 /* highlight the chosen skill (items sit at y 63 + 16 i of 200, x 20 to 300 of 320) */
+        SDL_Rect bar = {dst.x + dst.w * 20 / 320, dst.y + dst.h * (62 + 16 * menu_sel) / 200,
+                        dst.w * 280 / 320, dst.h * 16 / 200};
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 255, 200, 40, 90);
+        SDL_RenderFillRect(ren, &bar);
+        SDL_SetRenderDrawColor(ren, 255, 220, 80, 255);
+        SDL_RenderDrawRect(ren, &bar);
+    }
     SDL_RenderPresent(ren);
 }
 
@@ -520,6 +532,7 @@ void bf_load(uint8_t *tape, const char *path) {
     if (bf_tape_size > 12304 && tape[12300] == 'D' && tape[12301] == 'I' && tape[12302] == 'F' && tape[12303] == 'Q')
         tape[12299] = (uint8_t)ask_difficulty();
     if (bf_tape_size > 12361) tape[12361] = (uint8_t)menu_wanted;
+    menu_phase = menu_wanted ? 0 : 2;
 }
 
 
@@ -603,6 +616,11 @@ static void handle(const SDL_Event *ev) {
             (ev->key.keysym.scancode == SDL_SCANCODE_E || ev->key.keysym.scancode == SDL_SCANCODE_F ||
              ev->key.keysym.scancode == SDL_SCANCODE_RETURN))
             use_req = 1;
+        if (ev->type == SDL_KEYDOWN && !ev->key.repeat) {
+            SDL_Scancode sc = ev->key.keysym.scancode;
+            if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) nav_up = 1;
+            if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) nav_down = 1;
+        }
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_1) weapon_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_2) weapon_req = 2;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_3) weapon_req = 3;
@@ -672,6 +690,18 @@ void bf_present(uint8_t *tape) {
 
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) handle(&ev);
+    /* title -> skill menu -> game: arrows (or W S) move the highlight, Enter / Space / F / click choose it (the program sees
+     * that as the weapon key 1 to 5), the keys 1 to 5 still choose directly */
+    if (menu_phase == 0) {
+        if (use_req || pressed) menu_phase = 1;
+    } else if (menu_phase == 1) {
+        if (nav_up) menu_sel = (menu_sel + 4) % 5;
+        if (nav_down) menu_sel = (menu_sel + 1) % 5;
+        if (weapon_req >= 1 && weapon_req <= 5) { menu_sel = weapon_req - 1; menu_phase = 2; }
+        else if (use_req || pressed) { weapon_req = menu_sel + 1; menu_phase = 2; }
+        use_req = 0; pressed = 0; fire_held = 0;
+    }
+    nav_up = nav_down = 0;
     for (int i = 0; i < 4; i++) tape[KEY_CELL + i] = held[i];
     tape[NEW_CELL] = pressed;
     pressed = 0;

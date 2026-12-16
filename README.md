@@ -1,6 +1,6 @@
 # Doom in Brainfuck
 
-**Play it in the browser: https://vatsalm30.github.io/doom-in-brainfk/** (built from the shareware `doom1.wad`)
+**Play it in the browser: https://doom-in-brainfk.vercel.app/** (built from the shareware `doom1.wad`)
 
 A first-person Doom-style shooter written entirely in Brainfuck. It reads the real `doom1.wad` (all nine levels of episode 1, wall
 textures, sprites, weapon and status bar) and runs as a native program, with the engine itself being generated
@@ -24,7 +24,7 @@ It comes with the tools needed to run Brainfuck at that size:
 - Fist, chainsaw, pistol, shotgun, chaingun and rocket launcher (rockets are projectiles that explode and hurt everything near, you included), a status bar with ammo, health, armor, face and keys. The plasma gun and BFG are missing: the shareware WAD has no sprites for them.
 - An intermission screen after every level (kills %, items %, time) before the next one starts.
 - An automap (Tab): the 80 x 100 cells around you, walls red, doors yellow, exit switches green.
-- A title screen and a skill menu (keys 1 to 5 choose I'm too young to die ... Nightmare), both drawn from the WAD's own pictures by a Brainfuck copy loop. Difficulty 0 to 3 (0 means you cannot die); a difficulty argument skips the title and menu.
+- A title screen and a skill menu (arrow keys and Enter, or keys 1 to 5, choose I'm too young to die ... Nightmare), both drawn from the WAD's own pictures by a Brainfuck copy loop. Difficulty 0 to 3 (0 means you cannot die); a difficulty argument skips the title and menu.
 
 It is a tech demo, not a full port: front-facing sprites only, enemies do not open doors or avoid each other
 perfectly. The keys you hold are not shown on the status bar yet. Levels with more than 215 things (E1M3, E1M5, E1M6,

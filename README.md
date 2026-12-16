@@ -1,43 +1,97 @@
-# Brainfuck Doom
+# Doom in Brainfuck
 
-A Brainfuck to ARM64 compiler (`bf2macho.c`) with an SDL2 runtime (`bf_runtime.c`), generator scripts that write
-Brainfuck, and in the end a Doom style engine written entirely in Brainfuck that reads real `doom1.wad` data.
+A first-person Doom-style shooter written entirely in Brainfuck. It reads the real `doom1.wad` (level E1M1, wall
+textures, sprites, weapon and status bar) and runs as a native program, with the engine itself being generated
+Brainfuck code and not C or assembly.
 
-## Basics
+It comes with the tools needed to run Brainfuck at that size:
 
-    make            # builds the small demo programs
-    ./bf2macho -S prog.bf prog.s
-    clang -O2 -o prog prog.s bf_runtime.c $(sdl2-config --cflags --libs)
+- `bf2macho.c`: a Brainfuck to ARM64 compiler with a few extra commands (below).
+- `bf_runtime.c`: a small SDL2 runtime that opens the window and passes keys and mouse movement to the program.
+- `gen_*.py`, `mk*.py`: Python generators that write the Brainfuck program and build its data tables from the WAD.
 
-Extra commands: `#` shows a frame, `@` and `$` load and store through a 24 bit address held in three cells,
-`=` copies a cell to a cell some places away, `>{300}` repeats a command.
+## What the game has
 
-## Demos
+- Textured walls, floors and ceilings, with light that fades with distance.
+- Look left, right, up and down with the mouse.
+- Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up.
+- Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
+- Difficulty 0 to 3 (0 means you cannot die).
 
-`gen_terrain.py` (terrain, `P` writer class), `gen_iso.py` (isometric viewer), `gen_fly.py` (fly over terrain),
-`gen_doom.py` (flat coloured ray caster from `level.json`, made by `wad2level.py`).
+It is a tech demo, not a full port: one level, front-facing sprites only, no sound, no doors or keys, enemies do
+not avoid each other perfectly.
 
-## Data loader and sprites
+## Requirements
 
-`mkassets.py` turns a WAD into sprites, textures and flats. Programs built with `bf2macho -d file.dat` get that data
-on the tape. `gen_sprite_demo.py`, `gen_sprite_scale.py` and `gen_multi.py` draw sprites; each has a Python reference
-model (`*_model.py`) to compare against.
+- A Mac with Apple Silicon (the compiler writes ARM64 assembly) and `clang`.
+- SDL2: `brew install sdl2`
+- Python 3.
+- `doom1.wad` in this folder. It is not included. The shareware WAD can be downloaded freely, or use the one from
+  a copy of Doom you own.
 
-## Textured walls
+## Build and run
 
-`mkgame.py` builds textures, map and things from a map of the WAD. `mkray.py` adds the ray tables and `gen_ray.py`
-is the textured ray caster, with walking, wall collision and mouse turning.
+    make game          # same as ./build_game.sh doom1.wad E1M1
+    ./game             # asks for the difficulty, or: ./game 2
 
-## The game
+The first build takes a while because it generates several large data tables (about 13 MB of tape data).
+Click the window to capture the mouse.
 
-`gen_game.py` is the full program generator. It uses `spr_blocks.py` (things as sprites, depth tested against walls),
-`hud_blocks.py` (weapons, status bar, enemies) and the tables from `mkspr.py`, `mkflr.py` (floors, ceilings, looking
-up and down), `mkhud.py` and `mkact.py`. Run `./build_game.sh` to rebuild everything.
+| Input | Action |
+|---|---|
+| Mouse | turn and look up and down |
+| W / S | walk forward and back |
+| A / D (or arrow keys) | strafe |
+| Space, R or left mouse button | fire (hold for the chaingun) |
+| 1 / 2 / 3 | pistol, shotgun, chaingun (once you have picked them up) |
+| Space or R when dead | restart |
+| Esc | quit |
 
-Controls: mouse turns and looks up and down (click the window first), W/S walk, A/D strafe, Space/R/left mouse fires,
-1/2/3 pick the pistol, shotgun or chaingun, Esc quits.
+Difficulty: `./game 0` you cannot die and no extra enemies, `1` easy (half damage), `2` normal, `3` hard (most
+enemies). With no argument the game asks in the terminal.
 
-## Difficulty
+## The small demos
 
-`./game 0..3` (or answer the prompt): 0 you cannot die and no extra enemies, 1 easy (8 extra, half damage),
-2 normal (16 extra), 3 hard (32 extra). Restart after death with Space or R.
+`make` builds the example programs that need no data (calculator, triangle, spinning and moving shapes):
+
+    make run P=calculator
+
+The bigger demos (terrain, isometric view, fly-over, sprites, textured walls) are made by the matching
+`gen_*.py` scripts; each one's docstring says how to build it.
+
+## Brainfuck extensions
+
+Plain Brainfuck is too slow and too small for this, so `bf2macho` adds a few commands:
+
+| Command | Meaning |
+|---|---|
+| `#` | show a frame (calls the runtime, which also reads keys and the mouse) |
+| `@` | load the byte at the 24 bit address held in the three cells under the pointer into the cell 3 to the right |
+| `$` | store a byte to such an address |
+| `=` | copy the current cell to a cell some places away, written like `={-3}` |
+| `>{300}` | repeat a command 300 times |
+
+Options: `-S` write assembly, `-g` check the pointer stays on the tape, `-t MB` tape size (default 16),
+`-d FILE` load a data file before the program starts. All arithmetic in the engine is done with lookup tables
+read through `@`. See [docs/tape-layout.md](docs/tape-layout.md) and [docs/data-files.md](docs/data-files.md).
+
+## How it is put together
+
+    doom1.wad
+       |  mkassets.py   sprites, textures, flats
+       |  mkgame.py     map, textures, things
+       |  mkray.py      ray caster tables, walking, mouse
+       |  mkspr.py      sprite tables
+       |  mkflr.py      floors, ceilings, looking up and down
+       |  mkhud.py      weapon, status bar
+       |  mkact.py      enemies, items, damage, weapons
+       v
+    act.dat  +  gen_game.py (with spr_blocks.py, hud_blocks.py)  ->  game.bf
+       |  bf2macho -S -d act.dat game.bf game.s
+       |  clang ... bf_runtime.c -> ./game
+
+The `*_model.py` files are Python reference versions of the early stages that the Brainfuck output was compared with.
+
+## Notes
+
+This is a hobby project. Doom is a trademark of id Software; no Doom data is included here.

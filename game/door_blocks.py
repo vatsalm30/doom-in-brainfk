@@ -29,6 +29,7 @@ class Doors:
         self.D, self.R = G["door"], G["ray"]
         self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.hud_restart = None
+        self.on_exit = None                         # called (it emits code) when the level ends, before the next one is asked for
         wn = ["LT", "EQ", "ADD", "DID", "DCX", "DCY", "DCNT", "DTEX", "DKEY", "DSTAY", "DST", "MT", "MB", "SWON",
               "EXX", "EXY", "EXT", "EVW", "KW"]
         self.W = {n: cells(4) for n in wn}
@@ -156,6 +157,7 @@ class Doors:
             p.sub(V["EXITT"])
             lk("EQ", V["EXITT"], V["Z0"], V["F3"])
             def go():                                       # ask the runtime for the next level (cell 12312)
+                if self.on_exit: self.on_exit()
                 p.clr(12312); p.move(V["EXITK"], [12312])
             if_(V["F3"], go)
         if_(V["F2"], counting)

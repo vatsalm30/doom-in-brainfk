@@ -13,7 +13,7 @@ class Sprites:
         self.R, self.S, self.F, self.Z = G["ray"], G["spr"], G["flr"], G["act"]
         self.CMAP, self.PICBUF = G["colormap_addr"], G["picbuf_addr"]
         wb = ["ADD", "CAR", "MULH", "MULL", "LT", "EQ", "NOT", "HTF", "CEN", "TG0", "TG1", "TG2", "TG3", "TG4",
-              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ", "EVW", "EFXS"]
+              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ", "EVW", "EFXS", "ICN"]
         self.B = {n: cells(4) for n in wb}
         vb = ("I", "CNTI", "NPXL", "NPXH", "NPYL", "NPYH", "TCM", "TCS", "TSM", "TSS", "TNS", "TXL", "TXH", "TYL", "TYH",
               "S", "DXL", "DXH", "DYL", "DYH", "SDX", "SDY", "FL", "FH", "RL", "RH", "T2L", "T2H", "HPS", "CB", "SR",
@@ -49,7 +49,7 @@ class Sprites:
         self.tab(B["EFX"], self.Z["EFX"])
         for nm in ("NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ"):
             p.setc(B[nm], self.Z[nm] >> 16)
-        snd.setup(p, B["EVW"]); self.tab(B["EFXS"], self.Z["EFXSND"])
+        snd.setup(p, B["EVW"]); self.tab(B["EFXS"], self.Z["EFXSND"]); self.tab(B["ICN"], self.Z["ICNT"])
         p.setc(self.BV["C128"], 128); p.setc(self.BV["C4"], 4)
         p.setc(self.BV["ONE"], 1); p.setc(self.BV["C127"], 127); p.setc(self.BV["C255"], 255)
         for nm, key, src in (("ADD", "ADD", R), ("SUB", "SUB", S), ("LT", "LT", R), ("EQ", "EQ", R), ("MULH", "MULHI", R),
@@ -140,6 +140,9 @@ class Sprites:
                     p.clr(A[var]); p.move(B[win] + 3, [A[var]])
                 lk("EFXS", None, V["PE"], V["SIDV"]); snd.emit_var(p, B["EVW"], V["SIDV"])
                 p.add(12359)                                                       # screen flash: gold
+                lk("ICN", None, V["PE"], V["T"])
+                with p.loop(V["T"]):                                               # counts for the items percentage
+                    p.sub(V["T"]); p.add(A["ITEMS"])
                 p.clr(V["S"]); p.setc(V["S"], self.Z["BLANK"])
                 p.copy(V["I"], B["THSP"] + 2); p.copy(V["S"], B["THSP"] + 3); p.store(B["THSP"])
             lk("LT", V["DXL"], V["C128"], V["N1"]); lk("LT", V["DYL"], V["C128"], V["N2"])

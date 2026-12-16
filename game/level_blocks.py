@@ -4,9 +4,9 @@ can run every level (the level change swaps the map data in the tape, see bf_run
   HDR+0  N, the number of things (also the number of sprites to project)     HDR+4,5  player x (cell * 256, 16 bit)
   HDR+1  N + 1 (the program's things loop; the last thing is the fireball, which the difficulty never hides)                                                                HDR+6,7  player y
   HDR+2  ND, the number of doors                                              HDR+8,9  view angle (1/1024 turn)
-  HDR+3  NEX, the number of exit switch cells"""
+  HDR+3  NEX, the number of exit switch cells                                 HDR+10   the number of items that count"""
 HDR = 0x3F800
-H_N, H_N1, H_ND, H_NEX, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL = range(10)
+H_N, H_N1, H_ND, H_NEX, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL, H_NIT = range(11)
 
 
 class Header:
@@ -23,8 +23,8 @@ class Header:
         p.clr(dst); p.clr(w + 2); p.setc(w + 2, idx); p.load(w); p.move(w + 3, [dst])
 
 
-def header_bytes(n, nd, nex, start, n1=None):
+def header_bytes(n, nd, nex, start, n1=None, items=0):
     """start: [x * 256, y * 256, angle]"""
     px, py, va = start
-    b = bytes([n, n + 1 if n1 is None else n1, nd, nex, px >> 8, px & 255, py >> 8, py & 255, va >> 8, va & 255])
+    b = bytes([n, n + 1 if n1 is None else n1, nd, nex, px >> 8, px & 255, py >> 8, py & 255, va >> 8, va & 255, items])
     return b.ljust(256, b"\0")

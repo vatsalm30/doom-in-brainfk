@@ -250,7 +250,6 @@ def build(wad, prefix_in, prefix_out):
     place("BKXS", xs); place("BKHP", hp)
     sxx, syy, saa = G["start"]
     Z["start"] = [int(sxx * 256), int(syy * 256), saa]
-    recs.append((HDR, header_bytes(LAST, G["door"]["ND"], G["door"]["NEX"], Z["start"], n1=SLOT)))
 
     # ---- what stops walkers: the map, blocking decorations (1) and living enemies (255, kept up to date by the program)
     mapb = bytearray(mapt)
@@ -447,6 +446,28 @@ def build(wad, prefix_in, prefix_out):
     scr = mkscreens.build(wad)
     place("TITLE", scr["TITLE"]); place("MENU", scr["MENU"]); place("PICSAVE", bytes(10240))
     place("SKT", bytes([0, 1, 2, 3, 4, 4]).ljust(256, b"\0"))        # menu key 1..5 -> difficulty + 1
+
+    # ---- the intermission after a level: the picture, the digit glyphs of its 10 slots, number -> glyph tables
+    ipic, itabs = mkscreens.intermission(mkscreens.Wad(wad))
+    place("INTER", ipic); place("INSAVE", bytes(10240))
+    for k, t in enumerate(itabs): place("IG%d" % k, t, 65536)
+    blank = 40                                                      # glyph 10 (blank) * 4
+    igh, igt, igo, igs = (bytearray(256) for _ in range(4))
+    for v in range(256):
+        igh[v] = blank if v < 100 else (v // 100 % 10) * 4
+        igt[v] = blank if v < 10 else (v // 10 % 10) * 4
+        igo[v] = (v % 10) * 4
+        igs[v] = (v // 10 % 10) * 4                                 # seconds: the tens digit is always shown
+    for nm, t in (("IGH", igh), ("IGT", igt), ("IGO", igo), ("IGS", igs)): place(nm, t)
+    pct = bytearray(65536)
+    for k in range(256):
+        for tot in range(256): pct[k * 256 + tot] = 100 if tot == 0 else min(100, k * 100 // tot)
+    place("PCT", pct, 65536)
+    counted = bytearray(256)                                        # item effects that count for "items": health, armor
+    for e in (1, 2, 3, 4, 9, 10): counted[e] = 1
+    place("ICNT", counted)
+    nitems = sum(1 for i in range(1, n_old + 1) if counted[efx[thx["THSP"][i]]])
+    recs.append((HDR, header_bytes(LAST, G["door"]["ND"], G["door"]["NEX"], Z["start"], n1=SLOT, items=nitems)))
 
     out = dict(G)
     Z.update(LISTI=LISTI, XSB=XSB, HPB=HPB, AWB=AWB, health0=HEALTH0, armor0=ARMOR0, ammo0=AMMO0, frame_id=frame_id)

@@ -75,3 +75,50 @@ def skill_menu(wad):
 def build(path):
     wad = Wad(path)
     return {"TITLE": title(wad), "MENU": skill_menu(wad)}
+
+
+# ---------------------------------------------------------------------------------------------------- intermission
+# digit slots (x, y at 320 x 200): kills % and items % (three digits), time (minutes, seconds: two digits each)
+INTER_SLOTS = [(176, 70), (192, 70), (208, 70), (176, 100), (192, 100), (208, 100), (128, 130), (144, 130), (168, 130), (184, 130)]
+GLYPH_COLS, GLYPH_ROWS = 4, 10
+
+
+def resample_region(wad, rgb, c0, c1, r0, r1):
+    """like resample for the cells c0 <= c < c1, r0 <= r < r1: an array of palette indices [r - r0][c - c0]"""
+    out = np.zeros((r1 - r0, c1 - c0, 3))
+    for r in range(r0, r1):
+        y0, y1 = int(r * H0 / NROW), max(int(r * H0 / NROW) + 1, int(round((r + 1) * H0 / NROW)))
+        for c in range(c0, c1):
+            out[r - r0, c - c0] = rgb[y0:y1, 4 * c:4 * c + 4].reshape(-1, 3).mean(axis=0)
+    d = ((out[:, :, None, :] - wad.pal[None, None, :255, :]) ** 2).sum(axis=3)
+    return d.argmin(axis=2)
+
+
+def intermission(wad):
+    """(picture, [glyph table per slot]); a glyph table has the 4 x 10 cells of digit g (0 to 9, 10 = blank) at
+    [(g * 4 + column) * 256 + row]"""
+    rgb, mask = canvas()
+    if wad.has("WIMAP0"):
+        put(wad, rgb, mask, "WIMAP0", 0, 0, centered_origin=False)
+    rgb *= 0.4
+    put(wad, rgb, mask, "WIF", 98, 8, centered_origin=False)
+    for nm, y in (("WIOSTK", 70), ("WIOSTI", 100), ("WITIME", 130)):
+        put(wad, rgb, mask, nm, 40, y, centered_origin=False)
+    for y in (70, 100):
+        put(wad, rgb, mask, "WIPCNT", 224, y, centered_origin=False)
+    put(wad, rgb, mask, "WICOLON", 160, 130, centered_origin=False)
+    pic = resample(wad, rgb)
+    tables = []
+    for x, y in INTER_SLOTS:
+        c0, r0 = x // 4, int(y * NROW / H0)
+        t = bytearray(65536)
+        for g in range(11):
+            cv = rgb.copy(); mk = mask.copy()
+            if g < 10:
+                put(wad, cv, mk, "WINUM%d" % g, x, y, centered_origin=False)
+            idx = resample_region(wad, cv, c0, c0 + GLYPH_COLS, r0, r0 + GLYPH_ROWS)
+            for c in range(GLYPH_COLS):
+                for r in range(GLYPH_ROWS):
+                    t[(g * 4 + c) * 256 + r] = int(idx[r, c])
+        tables.append(bytes(t))
+    return pic, tables

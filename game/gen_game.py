@@ -21,6 +21,7 @@ from door_blocks import Doors
 from proj_blocks import Projectiles
 from screens import Screens
 from automap import Automap
+from intermission import Intermission
 from level_blocks import Header, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 G = json.load(open("act.json"))
@@ -84,7 +85,7 @@ def build():
           "MVXLW", "MVXHW", "MVYLW", "MVYHW", "MNLW", "MNHW",
           "DPW", "CHI_W", "CMID_W", "CLASS_W", "VT", "ROWTOP", "K0", "NPIX", "COLLO", "COLMIDT", "TEXEL", "CM", "ST", "STC", "MAPBW"]
     W = {nm: cells(4) for nm in wn}
-    for nm in ("PLQ", "PLR", "SPX", "SPY", "ROCKS", "HAVER", "HAVEZ", "KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
+    for nm in ("PLQ", "PLR", "SPX", "SPY", "ROCKS", "HAVER", "HAVEZ", "KILLS", "ITEMS", "TICKS", "SECS", "MINS", "KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
         V[nm] = cells()                                                          # only 256 cells back
     HDR = Header(p, cells)
     SP = Sprites(p, cells, G, V)
@@ -100,6 +101,9 @@ def build():
     PROJ.hdr = HDR
     SCR = Screens(p, cells, G, HUD.MV["DIFF"])
     AUTO = Automap(p, cells, G, V)
+    INTER = Intermission(p, cells, G, V, SCR, HUD.MV["NEV"])
+    INTER.hdr = HDR
+    DOORS.on_exit = INTER.show
     HUD.on_restart = lambda: (DOORS.reset(), PROJ.reset())
     build.DOORS = DOORS
     build.PROJ = PROJ
@@ -199,6 +203,7 @@ def build():
     PROJ.setup()
     SCR.setup()
     AUTO.setup()
+    INTER.setup()
     SCR.run(HUD)
     const(V["C40"], 40)
 
@@ -445,6 +450,7 @@ def build():
                 p.add(W["ST"] + 2); p.add(W["VT"] + 2)
             p.note("Next column")
             p.add(V["COL"])
+        INTER.tick()
         HUD.move()
         PROJ.update()
         DOORS.update()

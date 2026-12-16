@@ -300,7 +300,7 @@ class Hud:
                 p.copy(idv, W["TYHW"] + 2); p.load(W["TYHW"]); p.copy(W["TYHW"] + 3, V["TYH"])
                 p.copy(V["TYH"], W["MAP"] + 1); p.copy(V["TXH"], W["MAP"] + 2); p.clr(W["MAP"] + 3); p.store(W["MAP"])
             lk("PNW", None, V["EK"], V["SID"]); lk("DTW", None, V["EK"], V["SID2"])
-            p.copy(V["F2"], V["F3"]); if_(V["F3"], lambda: snd.emit_var(p, W["EVW"], V["SID2"]))
+            p.copy(V["F2"], V["F3"]); if_(V["F3"], lambda: (snd.emit_var(p, W["EVW"], V["SID2"]), p.add(A["KILLS"])))
             lk("EQ", V["F2"], V["Z0"], V["F4"]); if_(V["F4"], lambda: snd.emit_var(p, W["EVW"], V["SID"]))
             if_(V["F2"], free_cell)
 
@@ -361,6 +361,7 @@ class Hud:
                 p.store(W["MAP"])
                 p.add(V["J"])
         marks(0)
+        for nm in ("KILLS", "ITEMS", "TICKS", "SECS", "MINS"): p.clr(A[nm])
         if self.on_restart: self.on_restart()
         if not keep_stats:
             for nm, v in (("HEALTH", Z["health0"]), ("ARMOR", Z["armor0"]), ("AMMO", Z["ammo0"]), ("SHELLS", 0), ("HAVES", 0),

@@ -14,12 +14,14 @@ It comes with the tools needed to run Brainfuck at that size:
 
 - Textured walls, floors and ceilings, with light that fades with distance.
 - Look left, right, up and down with the mouse.
+- Doors you open with Use, key doors (keys are picked up), and the exit switch.
 - Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up.
 - Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
 - Difficulty 0 to 3 (0 means you cannot die).
 
-It is a tech demo, not a full port: one level, front-facing sprites only, no sound, no doors or keys, enemies do
-not avoid each other perfectly.
+It is a tech demo, not a full port: one level, front-facing sprites only, no sound, enemies do not open doors or avoid each other
+perfectly. The exit switch ends the level and starts it over (there is no second level yet), and the keys you hold are
+not shown on the status bar yet.
 
 ## Requirements
 
@@ -44,6 +46,7 @@ the game. Click the window to capture the mouse.
 | A / D (or arrow keys) | strafe |
 | Space, R or left mouse button | fire (hold for the chaingun) |
 | 1 / 2 / 3 | pistol, shotgun, chaingun (once you have picked them up) |
+| E, F, Enter or right mouse button | use: open a door, press the exit switch (face it from up to 2 cells away) |
 | Space or R when dead | restart |
 | Esc | quit |
 
@@ -70,6 +73,15 @@ checked in a browser yet, so frame rate and mouse look there are untested.
 
 The bigger demos (terrain, isometric view, fly-over, sprites, textured walls) are written by the `gen_*.py` scripts
 in `examples/`. See [docs/examples.md](docs/examples.md) for how to build and run each one.
+
+## How doors work
+
+The map is a grid of wall cells that the ray caster reads from the tape, so a door is just a few wall cells that the
+program clears and restores. `game/mkgame.py` finds the door sectors in the WAD (manual door linedefs, with or
+without a key) and the exit switch, and writes tables for them. Each frame the ray caster remembers which cell the
+centre column hit; on Use the Brainfuck code (`game/door_blocks.py`) looks that cell up, checks the key, and writes
+0 into `MAPT2` (what is drawn) and `MAPB` (what stops walkers). A door closes again after four seconds unless you
+are standing next to it. Restarting closes every door and takes the keys back.
 
 ## Brainfuck extensions
 

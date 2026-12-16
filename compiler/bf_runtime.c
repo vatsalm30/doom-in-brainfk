@@ -7,6 +7,7 @@
  *              (1 while held, else 0). W A S D and the arrow keys both work.
  *   12293      x offset  } the picture is moved by these many pixels, as signed bytes
  *   12294      y offset  } (255 means -1), so a program just adds or subtracts
+ *   12295      set to 1 once each time Use is pressed (E, F, Enter or the right mouse button)
  *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
  *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
  *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
@@ -78,7 +79,7 @@ static int off_x, off_y;            /* picture offset in frame buffer pixels */
 static uint8_t held[4];             /* up, down, left, right */
 static uint8_t pressed;             /* Space or R went down since the last #  */
 static int mouse_dx, mouse_dy;      /* mouse movement since the last # */
-static int fire_held, weapon_req;
+static int fire_held, weapon_req, use_req;
 static uint8_t rgb[W * H * 3];      /* indexed mode converts into this */
 static int pw = W, ph = H;          /* size of the picture on show (pixels) */
 static uint8_t *rgbbig;             /* sized mode converts into this */
@@ -233,6 +234,7 @@ static void handle(const SDL_Event *ev) {
             SDL_SetRelativeMouseMode(SDL_FALSE);
         }
     }
+    if (ev->type == SDL_MOUSEBUTTONDOWN && ev->button.button == SDL_BUTTON_RIGHT && SDL_GetRelativeMouseMode()) use_req = 1;
     if (ev->type == SDL_MOUSEBUTTONDOWN) {
         if (SDL_GetRelativeMouseMode() && ev->button.button == SDL_BUTTON_LEFT) { pressed = 1; fire_held = 1; }
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -247,6 +249,10 @@ static void handle(const SDL_Event *ev) {
             (ev->key.keysym.scancode == SDL_SCANCODE_SPACE || ev->key.keysym.scancode == SDL_SCANCODE_R))
             pressed = 1;
         if (ev->key.keysym.scancode == SDL_SCANCODE_SPACE || ev->key.keysym.scancode == SDL_SCANCODE_R) fire_held = (ev->type == SDL_KEYDOWN);
+        if (ev->type == SDL_KEYDOWN && !ev->key.repeat &&
+            (ev->key.keysym.scancode == SDL_SCANCODE_E || ev->key.keysym.scancode == SDL_SCANCODE_F ||
+             ev->key.keysym.scancode == SDL_SCANCODE_RETURN))
+            use_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_1) weapon_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_2) weapon_req = 2;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_3) weapon_req = 3;
@@ -301,11 +307,29 @@ void bf_present(uint8_t *tape) {
     tape[NEW_CELL + 1] = fire_held;
     tape[NEW_CELL + 2] = weapon_req;
     weapon_req = 0;
+    tape[NEW_CELL - 1] = use_req;           /* 12295: Use (E, F, Enter, right mouse button), once per press */
+    use_req = 0;
     tape[MOUSE_CELL] = (uint8_t)(int8_t)(mouse_dx > 127 ? 127 : mouse_dx < -127 ? -127 : mouse_dx);
     mouse_dx = 0;
     tape[MOUSE_CELL + 1] = (uint8_t)(int8_t)(mouse_dy > 127 ? 127 : mouse_dy < -127 ? -127 : mouse_dy);
     mouse_dy = 0;
 
+    /* testing aid: BF_POKE="frame:cell=value,cell=value;frame:..." sets tape cells (after the inputs above were written) */
+    static const char *poke; static int poke_init;
+    if (!poke_init) { poke = getenv("BF_POKE"); poke_init = 1; }
+    for (const char *q = poke; q && *q; ) {
+        long fr = strtol(q, (char **)&q, 10);
+        if (*q != ':') break;
+        q++;
+        while (*q && *q != ';') {
+            long cell = strtol(q, (char **)&q, 10);
+            if (*q != '=') break;
+            long val = strtol(q + 1, (char **)&q, 10);
+            if ((long)frames_total == fr && cell >= 0 && (uint64_t)cell < bf_tape_size) tape[cell] = (uint8_t)val;
+            if (*q == ',') q++;
+        }
+        if (*q == ';') q++;
+    }
     /* testing aid: BF_DUMP=file BF_DUMP_FRAME=n writes the whole tape to file after frame n and exits */
     static const char *dump; static long dump_at = -2;
     if (dump_at == -2) { dump = getenv("BF_DUMP"); dump_at = getenv("BF_DUMP_FRAME") ? atol(getenv("BF_DUMP_FRAME")) : -1; }

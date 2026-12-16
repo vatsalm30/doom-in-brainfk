@@ -12,6 +12,7 @@ It contains what mkassets.py makes (palette, colormap, sprites, textures, flats,
   * the map as a GRID x GRID grid (default 128): MAPT one byte per cell = 0 for open, else texture number
     (1 = first texture in the directory), MAPL the light level of that wall as a COLORMAP row 0..31
   * things (monsters, items, decorations) of skill 3 with a known sprite, 8 bytes each
+  * doors and exit switches: door sectors become wall cells (closed) and tables for opening them, see door_blocks.py
 All numbers wider than a byte are big endian. Addresses are tape cells."""
 import json, math, struct, sys
 import mkassets as A
@@ -34,6 +35,9 @@ SPRITE_OF = {   # Doom thing type -> sprite name prefix (frame A is the standing
     76: "HDB4", 77: "HDB5", 78: "HDB6", 79: "POB1", 80: "POB2", 81: "BRS1",
 }
 START_TYPES = {1, 2, 3, 4, 11}
+# manual door linedefs: special -> (key needed 0 none / 1 blue / 2 yellow / 3 red, stays open)
+DOOR_SPECIAL = {1: (0, 0), 26: (1, 0), 27: (2, 0), 28: (3, 0), 31: (0, 1), 32: (1, 1), 33: (3, 1), 34: (2, 1)}
+EXIT_SPECIAL = {11, 51}                              # exit switches (normal, secret)
 
 
 def be(v, n):
@@ -160,6 +164,53 @@ def build(wad, mapname, grid):
             gx = int(x1 + (x2 - x1) * i / n); gy = int(y1 + (y2 - y1) * i / n)
             if 0 <= gx < grid and 0 <= gy < grid:
                 mapt[gy * grid + gx] = t; mapl[gy * grid + gx] = lvl
+    # --- doors (manual door linedefs) and exit switches. A door is the set of open cells along the two faces of its
+    #     sector; it starts as wall (closed) and the program opens it by clearing those cells.
+    def raster(v1, v2):
+        (x1, y1), (x2, y2) = cell(*verts[v1]), cell(*verts[v2])
+        n = int(max(abs(x2 - x1), abs(y2 - y1)) * 3) + 1
+        out_ = []
+        for i in range(n + 1):
+            gx = int(x1 + (x2 - x1) * i / n); gy = int(y1 + (y2 - y1) * i / n)
+            if 0 <= gx < grid and 0 <= gy < grid and (gx, gy) not in out_:
+                out_.append((gx, gy))
+        return out_
+
+    door_sec = {}
+    for v1, v2, flags, special, tag, right, left in lines:
+        if special in DOOR_SPECIAL and left != -1:
+            door_sec.setdefault(sides[left][5], DOOR_SPECIAL[special])
+    doors = []
+    for sec, (key, stay) in sorted(door_sec.items()):
+        cells_, texname = [], None
+        for v1, v2, flags, special, tag, right, left in lines:
+            if right == -1 or left == -1 or sec not in (sides[right][5], sides[left][5]):
+                continue
+            for sd in (right, left):
+                if sides[sd][5] == sec and texname is None and nm(sides[sd][2]) not in ("", "-"):
+                    texname = nm(sides[sd][2])
+            for c in raster(v1, v2):
+                if mapt[c[1] * grid + c[0]] == 0 and c not in cells_:
+                    cells_.append(c)
+        if not cells_:
+            continue
+        assert len(cells_) <= 16, "door of sector %d has %d cells" % (sec, len(cells_))
+        t = tex_id.get(texname or "DOOR1") or tex_id["DOOR1"]
+        lvl = max(0, min(31, (255 - sectors[sec][4]) >> 3))
+        for c in cells_:
+            mapt[c[1] * grid + c[0]] = t; mapl[c[1] * grid + c[0]] = lvl
+        doors.append(dict(sector=sec, key=key, stay=stay, tex=t, cells=cells_))
+    assert len(doors) <= 15, "more than 15 doors"
+    exits = []
+    switch_ids = {t for n_, t in tex_id.items() if n_.startswith("SW1")}
+    for v1, v2, flags, special, tag, right, left in lines:
+        if special in EXIT_SPECIAL:
+            for c in raster(v1, v2):
+                t = mapt[c[1] * grid + c[0]]
+                if t in switch_ids and (c[0], c[1], t) not in exits:
+                    exits.append((c[0], c[1], t))
+    assert len(exits) <= 16, "too many exit switch cells"
+
     common = max(set(mapt) - {0}, key=mapt.count)
     for k in range(grid):
         for c in (k, (grid - 1) * grid + k, k * grid, k * grid + grid - 1):
@@ -186,10 +237,41 @@ def build(wad, mapname, grid):
         kept.append({"type": t, "sprite": SPRITE_OF[t], "x": round(cx, 3), "y": round(cy, 3), "angle": a})
     ta = align(mapl_a + grid * grid)
     recs += [(ta, be(len(kept), 2) + bytes(tl))]
+    # --- door tables. DID: [y][x] 256 per row, door number 1..15 or 255 for an exit switch. DCX, DCY: [cell k][door],
+    #     DCNT/DTEX/DKEY/DSTAY: [door], DST: [door] the state the program keeps (0 closed, 1..250 open for that many
+    #     ticks, 251 stays open), SWON: texture -> the same switch switched on, EXX/EXY/EXT: the exit switch cells.
+    top = align(ta + 2 + len(tl))
+    did = bytearray(65536)
+    dcx, dcy = bytearray(4096), bytearray(4096)
+    dcnt, dtex, dkey, dstay = (bytearray(256) for _ in range(4))
+    for i, d in enumerate(doors, 1):
+        dcnt[i], dtex[i], dkey[i], dstay[i] = len(d["cells"]), d["tex"], d["key"], d["stay"]
+        for k, (cx, cy) in enumerate(d["cells"]):
+            dcx[k * 256 + i], dcy[k * 256 + i] = cx, cy
+            did[cy * 256 + cx] = i
+    exx, exy, ext = bytearray(256), bytearray(256), bytearray(256)
+    for i, (cx, cy, t) in enumerate(exits, 1):
+        exx[i], exy[i], ext[i] = cx, cy, t
+        did[cy * 256 + cx] = 255
+    swon = bytearray(256)
+    for n_, t in tex_id.items():
+        if n_.startswith("SW1") and ("SW2" + n_[3:]) in tex_id:
+            swon[t] = tex_id["SW2" + n_[3:]]
+    door = {}
+    for nm_, blob, al in (("DID", did, 65536), ("DCX", dcx, 4096), ("DCY", dcy, 4096), ("DCNT", dcnt, 256),
+                          ("DTEX", dtex, 256), ("DKEY", dkey, 256), ("DSTAY", dstay, 256), ("DST", bytes(256), 256),
+                          ("SWON", swon, 256), ("EXX", exx, 256), ("EXY", exy, 256), ("EXT", ext, 256)):
+        top = align(top, al)
+        door[nm_] = top
+        recs.append((top, bytes(blob)))
+        top += len(blob)
+    door.update(ND=len(doors), NEX=len(exits))
+    out.update(door=door, doors=[dict(sector=d["sector"], key=d["key"], stay=d["stay"], tex=d["tex"], cells=d["cells"]) for d in doors],
+               exits=exits)
     out.update(map=mapname, grid=grid, cell_units=size, map_header=mh, mapt=mapt_a, mapl=mapl_a,
                start=[px, py, ang], things_addr=ta, things=kept, unknown_textures=sorted(unknown),
                angle_note="angle unit 1/1024 turn, counter clockwise from east as in Doom; cell rows run south (y down)",
-               end=align(ta + 2 + len(tl)))
+               end=align(top))
     assert out["end"] < (1 << 24), "does not fit in 16 MB"
     return recs, out
 

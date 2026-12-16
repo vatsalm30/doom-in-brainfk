@@ -17,6 +17,7 @@ import json, sys
 from gen_terrain import P, finish
 from spr_blocks import Sprites, DEPTH
 from hud_blocks import Hud
+from door_blocks import Doors
 
 G = json.load(open("act.json"))
 R = G["ray"]
@@ -60,10 +61,16 @@ def build():
           "MVXLW", "MVXHW", "MVYLW", "MVYHW", "MNLW", "MNHW",
           "DPW", "CHI_W", "CMID_W", "CLASS_W", "VT", "ROWTOP", "K0", "NPIX", "COLLO", "COLMIDT", "TEXEL", "CM", "ST", "STC", "MAPBW"]
     W = {nm: cells(4) for nm in wn}
+    for nm in ("KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40"):     # after the windows: a copy reaches
+        V[nm] = cells()                                                          # only 256 cells back
     SP = Sprites(p, cells, G, V)
     build.V = V
     HUD = Hud(p, cells, G, V, SP)
     build.HUD = HUD
+    DOORS = Doors(p, cells, G, V)
+    DOORS.hud_restart = HUD.restart
+    HUD.on_restart = DOORS.reset
+    build.DOORS = DOORS
 
     def const(cell, v): p.setc(cell, v)
     def tab(win, base, mid=True):                   # preset hi (and mid when the table is 256 aligned)
@@ -156,6 +163,8 @@ def build():
         const(DCW[nm], F["DC"] >> 16); const(DCW[nm] + 1, ((F["DC"] >> 8) & 255) + 4 * k)
     SP.setup()
     HUD.setup()
+    DOORS.setup()
+    const(V["C40"], 40)
 
     # ------------------------------------------------------------------ frame loop
     with p.loop(V["FOREVER"]):
@@ -310,6 +319,11 @@ def build():
                 p.copy(V["TEX"], V["T2"])
                 if_(V["T2"], lambda: p.clr(V["GO"]))
 
+            p.note("Remember what the middle column looks at: Use works on it")
+            lk(W["EQW"], V["COL"], V["C40"], V["T2"])
+            if_(V["T2"], lambda: (p.copy(V["MX"], V["HITX"]), p.copy(V["MY"], V["HITY"]),
+                                  p.copy(V["THH"], V["HITH"]), p.copy(V["THL"], V["HITL"])))
+
             p.note("Wall height, texture column, light")
             lk(W["HTW"], V["THH"], V["THL"], V["HP0"])
             lk(W["GFW"], None, V["COL"], V["T1"])
@@ -393,6 +407,7 @@ def build():
             p.note("Next column")
             p.add(V["COL"])
         HUD.move()
+        DOORS.update()
         SP.project()
         HUD.logic()
         SP.draw()
@@ -404,4 +419,5 @@ def build():
 if __name__ == "__main__":
     text = build()
     open("game.bf", "w").write(text)
+    json.dump({**build.V, **{"door_" + k: v for k, v in build.DOORS.V.items()}}, open("game.vars.json", "w"))
     print("wrote game.bf,", len(text) // 1024, "KB")

@@ -33,7 +33,8 @@ KINDS = [dict(pf="POSS", ek=1, fl=["B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0
 BLOCKING = ("BAR1", "COLU", "ELEC", "CBRA")          # decorations that stop walkers
 MAXHPS = 150                                          # sprites never get bigger than this (a wall is hps high)
 EFFECTS = {"BON1": 1, "BON2": 2, "STIM": 3, "MEDI": 4, "CLIP": 5, "SHOT": 11, "MGUN": 12, "LAUN": 5, "AMMO": 6,
-           "SHEL": 7, "SBOX": 8, "ARM1": 9, "ARM2": 10}
+           "SHEL": 7, "SBOX": 8, "ARM1": 9, "ARM2": 10,
+           "BKEY": 13, "BSKU": 13, "YKEY": 14, "YSKU": 14, "RKEY": 15, "RSKU": 15}   # keys: blue, yellow, red
 HEALTH0, ARMOR0, AMMO0 = 100, 0, 50
 # difficulty 0..3 is chosen when the game starts: extra enemies that stay, and the share of the damage you take
 EXTRA_COUNT = {0: 0, 1: 8, 2: 16, 3: 32}
@@ -131,9 +132,10 @@ def build(wad, prefix_in, prefix_out):
     # ---- items: effects 1 health+1, 2 armor+1, 3 stimpack, 4 medikit, 5 clip, 6 box of bullets, 7 shells, 8 box of shells,
     #      9 green armor, 10 blue armor, 11 shotgun, 12 chaingun
     efx = bytearray(256)
-    for pf, e in EFFECTS.items(): efx[ids[pf]] = e
+    for pf, e in EFFECTS.items():
+        if pf in ids: efx[ids[pf]] = e              # only the sprites this map has
     place("EFX", efx)
-    nh, na, nr, ns, nws, nwc = (bytearray(4096) for _ in range(6))
+    nh, na, nr, ns, nws, nwc, nkb, nky, nkr = (bytearray(4096) for _ in range(9))
     for e in range(16):
         for v in range(256):
             nh[e * 256 + v] = {1: min(200, v + 1), 3: max(v, min(100, v + 10)), 4: max(v, min(100, v + 25))}.get(e, v)
@@ -142,7 +144,11 @@ def build(wad, prefix_in, prefix_out):
             ns[e * 256 + v] = min(50, v + {7: 4, 8: 20, 11: 8}.get(e, 0))
             nws[e * 256 + v] = 1 if e == 11 else v
             nwc[e * 256 + v] = 1 if e == 12 else v
-    for nm, t in (("NH", nh), ("NA", na), ("NR", nr), ("NS", ns), ("NWS", nws), ("NWC", nwc)): place(nm, t, 4096)
+            nkb[e * 256 + v] = 1 if e == 13 else v
+            nky[e * 256 + v] = 1 if e == 14 else v
+            nkr[e * 256 + v] = 1 if e == 15 else v
+    for nm, t in (("NH", nh), ("NA", na), ("NR", nr), ("NS", ns), ("NWS", nws), ("NWC", nwc),
+                  ("NKB", nkb), ("NKY", nky), ("NKR", nkr)): place(nm, t, 4096)
 
     # ---- damage
     ss, da, dhl = bytearray(65536), bytearray(65536), bytearray(65536)
@@ -156,7 +162,9 @@ def build(wad, prefix_in, prefix_out):
     place("SSUB", ss, 65536); place("DA", da, 65536); place("DHL", dhl, 65536)
 
     # ---- more enemies: free cells of the level that can be reached from the start
-    mapt = tape[G["ray"]["MAPT2"]: G["ray"]["MAPT2"] + 65536]
+    mapt = bytearray(tape[G["ray"]["MAPT2"]: G["ray"]["MAPT2"] + 65536])
+    for d in G["doors"]:                            # closed doors do not cut the level in two for the placement
+        for cx, cy in d["cells"]: mapt[cy * 256 + cx] = 0
     sx, sy = int(G["start"][0]), int(G["start"][1])
     seen = {(sx, sy)}; todo = [(sx, sy)]
     while todo:
@@ -218,6 +226,8 @@ def build(wad, prefix_in, prefix_out):
 
     # ---- what stops walkers: the map, blocking decorations (1) and living enemies (255, kept up to date by the program)
     mapb = bytearray(mapt)
+    for d in G["doors"]:                            # a closed door stops walkers like a wall
+        for cx, cy in d["cells"]: mapb[cy * 256 + cx] = d["tex"]
     block_ids = {ids[n] for n in BLOCKING if n in ids}
     for i in range(1, n_old + 1):
         if thx["THSP"][i] in block_ids:

@@ -10,6 +10,7 @@ class Hud:
     def __init__(self, p, cells, G, A, SP):
         """A: main variables (MOVE, MOVE2, LVP, HEALTH, ARMOR, AMMO, SHELLS, HAVES, HAVEC, WPN), SP: Sprites (its list length)"""
         self.p, self.G, self.A, self.SP = p, G, A, SP
+        self.on_restart = None                      # called while restarting (the doors close, the keys go)
         self.R, self.S, self.H, self.Z = G["ray"], G["spr"], G["hud"], G["act"]
 
         def block(wn, vn):
@@ -296,6 +297,7 @@ class Hud:
                 p.store(W["MAP"])
                 p.add(V["J"])
         marks(0)
+        if self.on_restart: self.on_restart()
         for nm, v in (("HEALTH", Z["health0"]), ("ARMOR", Z["armor0"]), ("AMMO", Z["ammo0"]), ("SHELLS", 0), ("HAVES", 0),
                       ("HAVEC", 0), ("WPN", 0)):
             p.clr(A[nm]); p.setc(A[nm], v)

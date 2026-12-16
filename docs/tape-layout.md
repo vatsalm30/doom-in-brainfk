@@ -6,6 +6,7 @@
 |---|---|
 | 12288 | angle: the picture is turned by cell * 360 / 256 degrees |
 | 12289..12292 | keys, written on every `#`: up, down, left, right (WASD and arrows) |
+| 12295 | 1 once when Use is pressed (E, F, Enter or the right mouse button) |
 | 12296 | 1 once when Space or R is pressed |
 | 12297 | 1 while Space, R or the left mouse button is held |
 | 12298 | weapon key 1, 2 or 3 pressed since the last `#` |
@@ -14,3 +15,7 @@
 
 Sized picture mode uses a control block at tape address `0x20000` (width, height, picture address, pitch,
 palette address, column layout, x scale). The game uses an 80 x 120 picture: 100 view rows and 20 status bar rows.
+
+## Test aids in the runtime
+
+`BF_DUMP=file BF_DUMP_FRAME=n` writes the whole tape to a file after frame `n` and exits. `BF_POKE="frame:cell=value,cell=value;frame:..."` sets tape cells on the given frames (after the runtime wrote its inputs). `gen_game.py` writes `build/game.vars.json` with the address of every variable, so a test can move the player, press Use and look at the result without a window.

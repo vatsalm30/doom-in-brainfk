@@ -738,7 +738,9 @@ void bf_present(uint8_t *tape) {
     Uint64 freq = SDL_GetPerformanceFrequency(), t = SDL_GetPerformanceCounter();
     if (!next || t > next + freq / 10) next = t;       /* first tick, or fell far behind: do not catch up */
     next += freq / BF_TICK_HZ;
-    if (next > t) SDL_Delay((Uint32)((next - t) * 1000 / freq));
+    static int unpaced = -1;
+    if (unpaced < 0) unpaced = getenv("BF_UNPACED") != NULL;   /* test aid: run as fast as the program computes */
+    if (!unpaced && next > t) SDL_Delay((Uint32)((next - t) * 1000 / freq));
 #endif
 }
 

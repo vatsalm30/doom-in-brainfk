@@ -21,4 +21,4 @@ palette address, column layout, x scale). The game uses an 80 x 120 picture: 100
 
 ## Test aids in the runtime
 
-`BF_DUMP=file BF_DUMP_FRAME=n` writes the whole tape to a file after frame `n` and exits. `BF_POKE="frame:cell=value,cell=value;frame:..."` sets tape cells on the given frames (after the runtime wrote its inputs). `gen_game.py` writes `build/game.vars.json` with the address of every variable, so a test can move the player, press Use and look at the result without a window.
+`BF_UNPACED=1` runs without the 60 ticks a second wait (to time the program). `BF_DUMP=file BF_DUMP_FRAME=n` writes the whole tape to a file after frame `n` and exits. `BF_POKE="frame:cell=value,cell=value;frame:..."` sets tape cells on the given frames (after the runtime wrote its inputs). `gen_game.py` writes `build/game.vars.json` with the address of every variable, so a test can move the player, press Use and look at the result without a window.

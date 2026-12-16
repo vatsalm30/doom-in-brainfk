@@ -11,7 +11,8 @@ SOUNDS = [None,
           ("ISIGHT", "DSBGSIT1"), ("IATTACK", "DSCLAW"), ("IDEATH", "DSBGDTH1"),
           ("SSIGHT", "DSPOSIT2"), ("SDEATH", "DSPODTH2"),
           ("DSIGHT", "DSSGTSIT"), ("DATTACK", "DSSGTATK"), ("DPAIN", "DSDMPAIN"), ("DDEATH", "DSSGTDTH"),
-          ("FIRESHOT", "DSFIRSHT"), ("FIREXPLODE", "DSFIRXPL"), ("BSIGHT", "DSBRSSIT"), ("BDEATH", "DSBRSDTH")]
+          ("FIRESHOT", "DSFIRSHT"), ("FIREXPLODE", "DSFIRXPL"), ("BSIGHT", "DSBRSSIT"), ("BDEATH", "DSBRSDTH"),
+          ("PUNCH", "DSPUNCH"), ("SAW", "DSSAWFUL"), ("ROCKET", "DSRLAUNC"), ("EXPLODE", "DSBAREXP")]
 ID = {s[0]: i for i, s in enumerate(SOUNDS) if s}
 
 # per monster kind (1 zombieman, 2 imp, 3 shotgunner, 4 demon): sounds when it notices you, attacks, is hurt, dies
@@ -21,6 +22,7 @@ KIND_SOUNDS = {
     "pain": [0, ID["ZPAIN"], ID["ZPAIN"], ID["ZPAIN"], ID["DPAIN"], 0, ID["DPAIN"]],
     "death": [0, ID["ZDEATH"], ID["IDEATH"], ID["SDEATH"], ID["DDEATH"], 0, ID["BDEATH"]],
 }
-# item effect (see mkact.py) -> sound: weapons 11 and 12 make the weapon pickup sound, every other item the item sound
+# item effect (see mkact.py) -> sound: weapons 11, 12, 16 and 17 make the weapon pickup sound, every other item the item sound
 EFFECT_SOUND = [0, ID["ITEM"], ID["ITEM"], ID["ITEM"], ID["ITEM"], ID["ITEM"], ID["ITEM"], ID["ITEM"], ID["ITEM"],
-                ID["ITEM"], ID["ITEM"], ID["WEAPON"], ID["WEAPON"], ID["ITEM"], ID["ITEM"], ID["ITEM"]]
+                ID["ITEM"], ID["ITEM"], ID["WEAPON"], ID["WEAPON"], ID["ITEM"], ID["ITEM"], ID["ITEM"],
+                ID["WEAPON"], ID["WEAPON"], ID["ITEM"], ID["ITEM"]]

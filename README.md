@@ -19,7 +19,7 @@ It comes with the tools needed to run Brainfuck at that size:
   keeping your health, armor, ammo and weapons.
 - Doors you open with Use and key doors (keys are picked up).
 - Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up. The Baron of Hell (E1M8) has the same AI with green fireballs and 250 hit points. Imps throw fireballs (a projectile object, `game/proj_blocks.py`) that fly at where you were, explode on walls and hurt you.
-- Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
+- Fist, chainsaw, pistol, shotgun, chaingun and rocket launcher (rockets are projectiles that explode and hurt everything near, you included), a status bar with ammo, health, armor, face and keys. The plasma gun and BFG are missing: the shareware WAD has no sprites for them.
 - Difficulty 0 to 3 (0 means you cannot die).
 
 It is a tech demo, not a full port: front-facing sprites only, enemies do not open doors or avoid each other
@@ -50,7 +50,7 @@ the game. Click the window to capture the mouse.
 | W / S | walk forward and back |
 | A / D (or arrow keys) | strafe |
 | Space, R or left mouse button | fire (hold for the chaingun) |
-| 1 / 2 / 3 | pistol, shotgun, chaingun (once you have picked them up) |
+| 1 / 2 / 3 / 4 / 5 | fist (again: chainsaw), pistol, shotgun, chaingun, rocket launcher (once you have picked them up) |
 | E, F, Enter or right mouse button | use: open a door, press the exit switch (face it from up to 2 cells away) |
 | Space or R when dead | restart |
 | Esc | quit |

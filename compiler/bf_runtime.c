@@ -10,7 +10,7 @@
  *   12295      set to 1 once each time Use is pressed (E, F, Enter or the right mouse button)
  *   12296      set to 1 once each time Space or R is pressed (one shot, not repeating)
  *   12297      1 while Space or R or the left mouse button is held down (once the mouse is captured)
- *   12298      the weapon key 1, 2 or 3 pressed since the last #, else 0 (one shot)
+ *   12298      the weapon key 1 to 5 pressed since the last #, else 0 (one shot)
  *   12358      the program adds the damage it did to the player (red flash), 12359 adds 1 per pickup (gold flash)
  *   12320+id   the program writes 1 to play sound number id (see game/sounds.py); the runtime clears it
  *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
@@ -605,6 +605,8 @@ static void handle(const SDL_Event *ev) {
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_1) weapon_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_2) weapon_req = 2;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_3) weapon_req = 3;
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_4) weapon_req = 4;
+        if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_5) weapon_req = 5;
         int k = key_index(ev->key.keysym.scancode);
         if (k >= 0) held[k] = (ev->type == SDL_KEYDOWN);
     }

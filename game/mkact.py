@@ -20,7 +20,7 @@ Tables:
 import json, math, struct, sys
 import mkassets as A
 from level_blocks import HDR, header_bytes
-from sounds import KIND_SOUNDS, EFFECT_SOUND
+from sounds import KIND_SOUNDS, EFFECT_SOUND, ID
 
 PICH = 120
 NCOL = 80
@@ -37,12 +37,15 @@ KINDS = [dict(pf="POSS", ek=1, fl=["B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0
 # projectiles: the imp's fireball is one object (a "thing" at the end of the list, see proj_blocks.py). States of the object:
 # 0 idle, 2..13 exploding (BAL1C0, D0, E0 four ticks each), 20..31 flying (BAL1A0 for 6 ticks, BAL1B0 for 6 ticks);
 # the Baron's green one is the same at 36..47 and 50..61
-PROJ_FRAMES = ["BAL1A0", "BAL1B0", "BAL1C0", "BAL1D0", "BAL1E0", "BAL7A1A5", "BAL7B1B5", "BAL7C0", "BAL7D0", "BAL7E0"]
-PROJ_LIFT = 22                                        # transparent rows under a fireball: it flies at chest height
+PROJ_FRAMES = ["BAL1A0", "BAL1B0", "BAL1C0", "BAL1D0", "BAL1E0", "BAL7A1A5", "BAL7B1B5", "BAL7C0", "BAL7D0", "BAL7E0",
+               "MISLA1", "MISLB0", "MISLC0", "MISLD0"]
+PROJ_Z = 32                                           # projectiles are spawned 32 units above the floor, like Doom
+MELEE_REACH = 4                                       # the fist and the chainsaw hit things within 2 cells (half cells)
 FIRE_SPEED = 14                                       # 1/256 cell per tick along the longer axis
 BLOCKING = ("BAR1", "COLU", "ELEC", "CBRA")          # decorations that stop walkers
-MAXHPS = 150                                          # sprites never get bigger than this (a wall is hps high)
-EFFECTS = {"BON1": 1, "BON2": 2, "STIM": 3, "MEDI": 4, "CLIP": 5, "SHOT": 11, "MGUN": 12, "LAUN": 5, "AMMO": 6,
+MAXHPS = 255                                          # sprite height scale limit (255: none; a lower cap made sprites vanish in front of near walls)
+EFFECTS = {"BON1": 1, "BON2": 2, "STIM": 3, "MEDI": 4, "CLIP": 5, "SHOT": 11, "MGUN": 12, "AMMO": 6,
+           "LAUN": 16, "CSAW": 17, "ROCK": 18, "BROK": 19,
            "SHEL": 7, "SBOX": 8, "ARM1": 9, "ARM2": 10,
            "BKEY": 13, "BSKU": 13, "YKEY": 14, "YSKU": 14, "RKEY": 15, "RSKU": 15}   # keys: blue, yellow, red
 HEALTH0, ARMOR0, AMMO0 = 100, 0, 50
@@ -85,7 +88,8 @@ def build(wad, prefix_in, prefix_out):
     for name in pack_names:
         e = G["sprites"][name]
         w, h = e["w"], e["h"]
-        lift = PROJ_LIFT if name in PROJ_FRAMES else 0      # sprites stand on the floor: transparent rows below lift a fireball
+        # sprites stand on the floor: transparent rows below lift a projectile to where Doom draws it
+        lift = max(0, PROJ_Z - (h - e["top"])) if name in PROJ_FRAMES else 0
         assert w < 256 and h + lift < 256
         sid = nxt_id; nxt_id += 1; frame_id[name] = sid
         stw[sid], sth[sid] = w, h + lift
@@ -132,7 +136,8 @@ def build(wad, prefix_in, prefix_out):
             fr[ek * 256 + x] = s
         dmgk[ek], stepk[ek], nstepk[ek], stopk[ek] = K["dmg"], K["step"], 256 - K["step"], K["stop"]
         atkr[ek], rdyk[ek], astk[ek] = K["rng"], K["rdy"], K["ast"]
-    dmgk[5], dmgk[7] = 12, 30                       # what the imp's and the baron's fireballs do
+    dmgk[5], dmgk[7], dmgk[8], dmgk[9], dmgk[10] = 12, 30, 30, 20, 10   # fireballs, rocket splash (full, near, far)
+    _unused = (12, 30)                       # what the imp's and the baron's fireballs do
     place("KD", kd); place("FR", fr, 65536)
     nx = bytearray(256)
     for x in range(256):
@@ -147,20 +152,18 @@ def build(wad, prefix_in, prefix_out):
     for pf, e in EFFECTS.items():
         if pf in ids: efx[ids[pf]] = e              # only the sprites this map has
     place("EFX", efx)
-    nh, na, nr, ns, nws, nwc, nkb, nky, nkr = (bytearray(4096) for _ in range(9))
-    for e in range(16):
+    names = ("NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ")
+    tb = {n: bytearray(8192) for n in names}
+    for e in range(32):
         for v in range(256):
-            nh[e * 256 + v] = {1: min(200, v + 1), 3: max(v, min(100, v + 10)), 4: max(v, min(100, v + 25))}.get(e, v)
-            na[e * 256 + v] = min(200, v + {5: 10, 6: 50, 12: 20}.get(e, 0))
-            nr[e * 256 + v] = {2: min(200, v + 1), 9: max(v, 100), 10: 200}.get(e, v)
-            ns[e * 256 + v] = min(50, v + {7: 4, 8: 20, 11: 8}.get(e, 0))
-            nws[e * 256 + v] = 1 if e == 11 else v
-            nwc[e * 256 + v] = 1 if e == 12 else v
-            nkb[e * 256 + v] = 1 if e == 13 else v
-            nky[e * 256 + v] = 1 if e == 14 else v
-            nkr[e * 256 + v] = 1 if e == 15 else v
-    for nm, t in (("NH", nh), ("NA", na), ("NR", nr), ("NS", ns), ("NWS", nws), ("NWC", nwc),
-                  ("NKB", nkb), ("NKY", nky), ("NKR", nkr)): place(nm, t, 4096)
+            tb["NH"][e * 256 + v] = {1: min(200, v + 1), 3: max(v, min(100, v + 10)), 4: max(v, min(100, v + 25))}.get(e, v)
+            tb["NA"][e * 256 + v] = min(200, v + {5: 10, 6: 50, 12: 20}.get(e, 0))
+            tb["NR"][e * 256 + v] = {2: min(200, v + 1), 9: max(v, 100), 10: 200}.get(e, v)
+            tb["NS"][e * 256 + v] = min(50, v + {7: 4, 8: 20, 11: 8}.get(e, 0))
+            tb["NRK"][e * 256 + v] = min(50, v + {16: 2, 18: 1, 19: 5}.get(e, 0))
+            for nm, ef in (("NWS", 11), ("NWC", 12), ("NKB", 13), ("NKY", 14), ("NKR", 15), ("NWR", 16), ("NWZ", 17)):
+                tb[nm][e * 256 + v] = 1 if e == ef else v
+    for nm in names: place(nm, tb[nm], 8192)
 
     # ---- sounds: per monster kind (sight, attack, pain, death) and per item effect
     for nm, key in (("SNDSIGHT", "sight"), ("SNDATTACK", "attack"), ("SNDPAIN", "pain"), ("SNDDEATH", "death")):
@@ -212,12 +215,15 @@ def build(wad, prefix_in, prefix_out):
         thx["THYH"][cur], thx["THYL"][cur] = py >> 8, py & 255
         thx["THSP"][cur] = base_id[pf]
     N = cur
-    assert N < 254
-    SLOT = N + 1                                    # the fireball: the last thing, hidden (blank sprite) until it flies
-    for k in ("THXH", "THXL", "THYH", "THYL"): thx[k][SLOT] = 1
-    thx["THSP"][SLOT] = BLANK
+    NSLOT = 4                                       # (proj_blocks.NSLOT)
+    assert N + NSLOT < 255
+    SLOT = N + 1                                    # the projectiles: the last NSLOT things, hidden (blank sprite) while idle
+    for sl in range(SLOT, SLOT + NSLOT):
+        for k in ("THXH", "THXL", "THYH", "THYL"): thx[k][sl] = 1
+        thx["THSP"][sl] = BLANK
+    LAST = SLOT + NSLOT - 1
     for k, blob in thx.items(): recs.append((S[k], bytes(blob)))
-    S["NTHINGS"] = SLOT
+    S["NTHINGS"] = LAST
     xs, hp, enl = bytearray(256), bytearray(256), bytearray(256)
     hpk = {K["ek"]: K["hp"] for K in KINDS}
     ne = 0
@@ -225,7 +231,7 @@ def build(wad, prefix_in, prefix_out):
         k = kd[thx["THSP"][i]]
         if k:
             xs[i] = (i * 7) & 31; hp[i] = hpk[k]; ne += 1; enl[ne] = i
-    Z["NE"] = ne; Z["N"] = SLOT
+    Z["NE"] = ne; Z["N"] = LAST
     recs.append((XSB, bytes(xs))); recs.append((HPB, bytes(hp))); recs.append((AWB, bytes(256)))
     place("ENL", enl)
     base = sum(1 for i in range(1, n_old + 1) if kd[thx["THSP"][i]])
@@ -243,7 +249,7 @@ def build(wad, prefix_in, prefix_out):
     place("BKXS", xs); place("BKHP", hp)
     sxx, syy, saa = G["start"]
     Z["start"] = [int(sxx * 256), int(syy * 256), saa]
-    recs.append((HDR, header_bytes(SLOT, G["door"]["ND"], G["door"]["NEX"], Z["start"], n1=SLOT)))
+    recs.append((HDR, header_bytes(LAST, G["door"]["ND"], G["door"]["NEX"], Z["start"], n1=SLOT)))
 
     # ---- what stops walkers: the map, blocking decorations (1) and living enemies (255, kept up to date by the program)
     mapb = bytearray(mapt)
@@ -260,20 +266,31 @@ def build(wad, prefix_in, prefix_out):
 
     # ---- the fireball: sprite per state, next state, flying?, and the velocity of each axis from the two distances
     # (in half cells): v_a = speed * a / max(a, b)
-    psp, pnx, pfl, pxp = bytearray(256), bytearray(256), bytearray(256), bytearray(256)
+    # states of a projectile: 0 idle; flying 20..31 imp, 50..61 baron, 100..111 rocket; exploding 2..13 imp, 36..47 baron, 66..83 rocket
+    psp, pnx, pfl, pxp, prk = (bytearray(256) for _ in range(5))
     for st in range(256): psp[st] = BLANK
-    for pf, ex0, fl0 in (("BAL1", 2, 20), ("BAL7", 36, 50)):
-        fly = ("BAL1A0", "BAL1B0") if pf == "BAL1" else ("BAL7A1A5", "BAL7B1B5")
-        for st in range(ex0, ex0 + 12):
-            psp[st] = frame_id[(pf + "C0", pf + "D0", pf + "E0")[(st - ex0) // 4]]; pnx[st] = st + 1 if st < ex0 + 11 else 0
+    for fly, ex, ex0, fl0, n_ex, per, is_rocket in ((("BAL1A0", "BAL1B0"), ("BAL1C0", "BAL1D0", "BAL1E0"), 2, 20, 12, 4, 0),
+                                                   (("BAL7A1A5", "BAL7B1B5"), ("BAL7C0", "BAL7D0", "BAL7E0"), 36, 50, 12, 4, 0),
+                                                   (("MISLA1", "MISLA1"), ("MISLB0", "MISLC0", "MISLD0"), 66, 100, 18, 6, 1)):
+        for st in range(ex0, ex0 + n_ex):
+            psp[st] = frame_id[ex[(st - ex0) // per]]; pnx[st] = st + 1 if st < ex0 + n_ex - 1 else 0
         for st in range(fl0, fl0 + 12):
-            psp[st] = frame_id[fly[0 if st < fl0 + 6 else 1]]; pnx[st] = st + 1 if st < fl0 + 11 else fl0; pfl[st] = 1; pxp[st] = ex0
-    place("PSP", psp); place("PNX", pnx); place("PFL", pfl); place("PXP", pxp)
+            psp[st] = frame_id[fly[0 if st < fl0 + 6 else 1]]; pnx[st] = st + 1 if st < fl0 + 11 else fl0
+            pfl[st] = 1; pxp[st] = ex0; prk[st] = is_rocket
     pst, pek = bytearray(256), bytearray(256)           # per shooter kind: first state of its fireball, the kind it hurts with
     pst[2], pek[2], pst[6], pek[6] = 20, 5, 50, 7
-    place("PST", pst); place("PEK", pek)
+    splk = bytearray(256); splk[0], splk[1], splk[2] = 8, 9, 10   # a rocket's splash on the player by distance in cells: kinds 8, 9, 10
+    PT = dict(PSP=0, PNX=1, PFL=2, PXP=3, PST=4, PEK=5, PRK=6, SPLK=7, KD=8)
+    ptab = bytearray(16 * 256)
+    for nm, t in (("PSP", psp), ("PNX", pnx), ("PFL", pfl), ("PXP", pxp), ("PST", pst), ("PEK", pek), ("PRK", prk), ("SPLK", splk), ("KD", kd)):
+        ptab[PT[nm] * 256: PT[nm] * 256 + 256] = t
+    place("PTAB", ptab, 65536); Z["PT"] = PT
+    place("PRAM", bytes(8 * 256), 65536)                # per projectile slot: state, velocity (4 bytes), kind
     prjk = bytearray(256); prjk[2] = prjk[6] = 1     # monster kinds that shoot: the imp and the baron
     place("PRJK", prjk)
+    spld = bytearray(256)                               # a rocket's splash on monsters, by distance in cells
+    for d_, v_ in enumerate((100, 90, 50, 20)): spld[d_] = v_
+    place("SPLD", spld)
     vst = bytearray(65536)
     for a in range(256):
         for b in range(256):
@@ -312,7 +329,12 @@ def build(wad, prefix_in, prefix_out):
     WEAPONS = [dict(frames=[["PISGA0"], ["PISGB0", "PISFA0"], ["PISGC0"]], seq=[(1, 7), (2, 9), (0, 9)], dmg=10, auto=0),
                dict(frames=[["SHTGA0"], ["SHTGB0", "SHTFA0"], ["SHTGB0", "SHTFB0"], ["SHTGC0"], ["SHTGD0"]],
                     seq=[(1, 4), (2, 4), (3, 8), (4, 10), (3, 8), (0, 6)], dmg=30, auto=0),
-               dict(frames=[["CHGGA0"], ["CHGGA0", "CHGFA0"], ["CHGGB0", "CHGFB0"]], seq=[(1, 3), (2, 3)], dmg=10, auto=1)]
+               dict(frames=[["CHGGA0"], ["CHGGA0", "CHGFA0"], ["CHGGB0", "CHGFB0"]], seq=[(1, 3), (2, 3)], dmg=10, auto=1),
+               # 3 rocket launcher (no hit scan: the rocket is a projectile), 4 chainsaw, 5 fist: the last two hit what is in reach
+               dict(frames=[["MISGA0"], ["MISGB0", "MISFA0"], ["MISGB0", "MISFB0"], ["MISGB0", "MISFC0"], ["MISGB0", "MISFD0"]],
+                    seq=[(1, 5), (2, 5), (3, 4), (4, 4), (0, 10)], dmg=0, auto=0),
+               dict(frames=[["SAWGC0"], ["SAWGA0"], ["SAWGB0"]], seq=[(1, 4), (2, 4)], dmg=10, auto=1),
+               dict(frames=[["PUNGA0"], ["PUNGB0"], ["PUNGC0"], ["PUNGD0"]], seq=[(1, 3), (2, 3), (3, 5), (2, 3), (1, 4)], dmg=10, auto=0)]
     tabs = {k: bytearray() for k in ("FRMT", "R0T", "NRT", "NXTT")}
     wcn, basel, rtb, dmgw, autot, wgh = (bytearray(256) for _ in range(6))
     for w, W_ in enumerate(WEAPONS):
@@ -346,6 +368,11 @@ def build(wad, prefix_in, prefix_out):
             nxt[fc] = fc + 1 if 0 < fc < len(seq) else 0
         for k, t in zip(("FRMT", "R0T", "NRT", "NXTT"), (frm, r0t, nrt, nxt)): tabs[k] += t
     for k in tabs: place(k, tabs[k])
+    ammo_kind = bytearray(256); ammo_kind[1], ammo_kind[3], ammo_kind[4], ammo_kind[5] = 1, 2, 3, 3   # 0 bullets 1 shells 2 rockets 3 none
+    reach = bytearray(b"\xff" * 256); reach[4] = reach[5] = MELEE_REACH     # how far a hit scan reaches, in half cells (melee weapons: 3)
+    fire_snd = bytearray(256)
+    for w_, nm_ in enumerate(("PISTOL", "SHOTGUN", "PISTOL", "ROCKET", "SAW", "PUNCH")): fire_snd[w_] = ID[nm_]
+    place("AMK", ammo_kind); place("MINH", reach); place("WSN", fire_snd)
     place("WCNT", wcn); place("BASEL", basel); place("RTBT", rtb); place("DMGW", dmgw); place("AUTOT", autot); place("WGHT", wgh)
     blo, bto = bytearray(256), bytearray(256)
     for ph in range(64):

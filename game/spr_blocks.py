@@ -13,7 +13,7 @@ class Sprites:
         self.R, self.S, self.F, self.Z = G["ray"], G["spr"], G["flr"], G["act"]
         self.CMAP, self.PICBUF = G["colormap_addr"], G["picbuf_addr"]
         wb = ["ADD", "CAR", "MULH", "MULL", "LT", "EQ", "NOT", "HTF", "CEN", "TG0", "TG1", "TG2", "TG3", "TG4",
-              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "EVW", "EFXS"]
+              "THXH", "THXL", "THYH", "THYL", "THSP", "LH", "LC", "LS", "LI", "EFX", "NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ", "EVW", "EFXS"]
         self.B = {n: cells(4) for n in wb}
         vb = ("I", "CNTI", "NPXL", "NPXH", "NPYL", "NPYH", "TCM", "TCS", "TSM", "TSS", "TNS", "TXL", "TXH", "TYL", "TYH",
               "S", "DXL", "DXH", "DYL", "DYH", "SDX", "SDY", "FL", "FH", "RL", "RH", "T2L", "T2H", "HPS", "CB", "SR",
@@ -47,7 +47,7 @@ class Sprites:
         for nm, base in (("LH", LISTH), ("LC", LISTC), ("LS", LISTS), ("LI", LISTI)):
             self.tab(B[nm], base)
         self.tab(B["EFX"], self.Z["EFX"])
-        for nm in ("NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR"):
+        for nm in ("NH", "NA", "NR", "NS", "NWS", "NWC", "NKB", "NKY", "NKR", "NRK", "NWR", "NWZ"):
             p.setc(B[nm], self.Z[nm] >> 16)
         snd.setup(p, B["EVW"]); self.tab(B["EFXS"], self.Z["EFXSND"])
         p.setc(self.BV["C128"], 128); p.setc(self.BV["C4"], 4)
@@ -133,7 +133,8 @@ class Sprites:
 
             def pick():                          # an item within half a cell: apply its effect, hide it
                 for win, var in (("NH", "HEALTH"), ("NA", "AMMO"), ("NR", "ARMOR"), ("NS", "SHELLS"), ("NWS", "HAVES"), ("NWC", "HAVEC"),
-                                 ("NKB", "KEYB"), ("NKY", "KEYY"), ("NKR", "KEYR")):
+                                 ("NKB", "KEYB"), ("NKY", "KEYY"), ("NKR", "KEYR"),
+                                 ("NRK", "ROCKS"), ("NWR", "HAVER"), ("NWZ", "HAVEZ")):
                     p.copy(V["PE"], B[win] + 1); p.setc(B[win] + 1, (self.Z[win] >> 8) & 255)
                     p.copy(A[var], B[win] + 2); p.load(B[win])
                     p.clr(A[var]); p.move(B[win] + 3, [A[var]])

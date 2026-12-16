@@ -25,17 +25,18 @@ class Hud:
         self.WW, self.WV = block(
             ["NXTW", "FRMW", "R0W", "NRW", "NB", "BLW", "BTW", "WCNW", "BSW", "RTW", "DMW", "AUW", "WGHW", "NPCW",
              "LTW", "CMW", "ADD", "COLLO", "COLMIDT", "TRW", "WGW", "STW", "DH", "DT", "DO", "GLW", "STD",
-             "GLHW", "GLRW", "GLFW", "FB", "LT", "EQ", "EVW"],
+             "GLHW", "GLRW", "GLFW", "FB", "LT", "EQ", "EVW", "AKW", "WSW"],
             ["FIRE", "HELD", "WREQ", "FC", "BPH", "MVG", "FM", "R0", "NR", "BLOV", "BTOV", "BASE", "LEFT", "RTBV", "ST", "SR",
              "NPXW", "CNTW", "CNTP", "CI", "SC", "DL", "T", "T2", "T3", "G0", "G1", "G2", "FIREGO", "DMGV", "DEADF", "DEADG", "FBV",
-             "IDLE", "OKF", "CUR", "RST", "Z0", "K1", "K2", "K3", "F", "FI"])
+             "IDLE", "OKF", "CUR", "RST", "Z0", "K1", "K2", "K3", "F", "FI", "K4", "K5", "NW", "AK", "DISP", "SIDX"])
         # ---- block L: the shot, waking enemies
         self.LW, self.LV = block(
             ["LT", "EQ", "MULH", "SUB", "SHR1", "STWT", "INS", "SCC", "DEP", "LHW", "LCW", "LSW", "LIW", "KD", "FR", "XSW",
-             "HPW", "THS", "AWW", "SSU", "TXHW", "TYHW", "MAP", "EVW", "SPW", "PNW", "DTW"],
+             "HPW", "THS", "AWW", "SSU", "TXHW", "TYHW", "MAP", "EVW", "SPW", "PNW", "DTW", "ADD", "MNW", "SPD", "TXLW", "TYLW"],
             ["EE", "E", "HPS", "CB", "S", "I", "EK", "X", "TW", "WC", "HALF", "CL", "DD", "D40", "BESTH", "BESTI", "SEES", "COLV",
              "DV", "NHP", "F", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "K104", "K24", "K40", "K80", "K32", "Z0",
-             "FIREGO", "DMGV", "AWF", "NS_", "TXH", "TYH", "SID", "SID2", "AWO"])
+             "FIREGO", "DMGV", "AWF", "NS_", "TXH", "TYH", "SID", "SID2", "AWO", "MINHV", "SPXV", "SPYV", "DX_", "DY_", "DSUM", "SPLV",
+             "SF1", "SF2", "PX2", "PY2", "TX2", "TY2", "K127"])
         # ---- block M: enemy walking and attacks, restart
         self.MW, self.MV = block(
             ["ADD", "CAR", "NOTW", "LT", "EQ", "SUB", "MAP", "MAP2", "KD", "STO", "STP", "NST", "THS", "ENL", "XSW", "AWW", "NX", "FR",
@@ -88,7 +89,8 @@ class Hud:
         self.tab(W["FB"], Z["FACEB"])
         p.setc(W["LT"], R["LT"] >> 16); p.setc(W["EQ"], R["EQ"] >> 16)
         snd.setup(p, W["EVW"])
-        for nm, v in (("K1", 1), ("K2", 2), ("K3", 3)): p.setc(V[nm], v)
+        for nm, v in (("K1", 1), ("K2", 2), ("K3", 3), ("K4", 4), ("K5", 5)): p.setc(V[nm], v)
+        self.tab(W["AKW"], Z["AMK"]); self.tab(W["WSW"], Z["WSN"])
         p.setc(A["AMMO"], Z["ammo0"]); p.setc(A["HEALTH"], Z["health0"]); p.setc(A["ARMOR"], Z["armor0"])
         # ---- block L
         W, V = self.LW, self.LV
@@ -101,7 +103,9 @@ class Hud:
             self.tab(W[nm], base)
         p.setc(W["FR"], Z["FR"] >> 16); p.setc(W["SSU"], Z["SSUB"] >> 16); p.setc(W["MAP"], Z["MAPB"] >> 16)
         snd.setup(p, W["EVW"])
-        for nm, key in (("SPW", "SNDSIGHT"), ("PNW", "SNDPAIN"), ("DTW", "SNDDEATH")): self.tab(W[nm], Z[key])
+        for nm, key in (("SPW", "SNDSIGHT"), ("PNW", "SNDPAIN"), ("DTW", "SNDDEATH"), ("MNW", "MINH"), ("SPD", "SPLD")): self.tab(W[nm], Z[key])
+        p.setc(W["ADD"], R["ADD"] >> 16); p.setc(V["K127"], 127)
+        self.tab(W["TXLW"], S["THXL"]); self.tab(W["TYLW"], S["THYL"])
         for nm, v in (("K104", 104), ("K24", 24), ("K40", 40), ("K80", 80), ("K32", 32)): p.setc(V[nm], v)
         # ---- block M
         W, V = self.MW, self.MV
@@ -164,12 +168,20 @@ class Hud:
         lk("EQ", V["FC"], V["Z0"], V["IDLE"])
         p.copy(V["IDLE"], V["T3"])
 
-        def choose():
+        def choose():                                   # keys: 1 fist / chainsaw, 2 pistol, 3 shotgun, 4 chaingun, 5 rocket launcher
+            p.clr(V["NW"]); p.copy(A["WPN"], V["NW"])
             lk("EQ", V["WREQ"], V["K1"], V["F"])
-            if_(V["F"], lambda: p.clr(A["WPN"]))
-            for k, have in ((2, "HAVES"), (3, "HAVEC")):
+            p.copy(A["HAVEZ"], V["T2"]); lk("EQ", A["WPN"], V["K5"], V["T"])           # the fist is out and there is a chainsaw
+            def key1():
+                p.clr(V["NW"]); p.setc(V["NW"], 5)
+                if_(V["T"], lambda: if_(V["T2"], lambda: (p.clr(V["NW"]), p.setc(V["NW"], 4))))
+            if_(V["F"], key1)
+            lk("EQ", V["WREQ"], V["K2"], V["F"])
+            if_(V["F"], lambda: p.clr(V["NW"]))
+            for k, have, wpn in ((3, "HAVES", 1), (4, "HAVEC", 2), (5, "HAVER", 3)):
                 lk("EQ", V["WREQ"], V["K%d" % k], V["F"]); p.copy(A[have], V["T2"])
-                if_(V["F"], lambda: if_(V["T2"], lambda: (p.clr(A["WPN"]), p.setc(A["WPN"], k - 1))))
+                if_(V["F"], lambda w=wpn: if_(V["T2"], lambda: (p.clr(V["NW"]), p.setc(V["NW"], w))))
+            p.clr(A["WPN"]); p.move(V["NW"], [A["WPN"]])
         if_(V["T3"], choose)
         self.cur_ammo()
         # auto fire while held
@@ -184,13 +196,11 @@ class Hud:
         def start():
             def go():
                 p.clr(V["FC"]); p.add(V["FC"]); p.add(V["FIREGO"])
-                lk("EQ", A["WPN"], V["K1"], V["F"])
-                p.copy(V["F"], V["FI"])
-                if_(V["F"], lambda: p.sub(A["SHELLS"]))
-                lk("EQ", V["FI"], V["Z0"], V["F"])
-                if_(V["F"], lambda: p.sub(A["AMMO"]))
-                p.copy(V["FI"], V["F"]); if_(V["F"], lambda: snd.emit_const(p, W["EVW"], ID["SHOTGUN"]))
-                lk("EQ", V["FI"], V["Z0"], V["F"]); if_(V["F"], lambda: snd.emit_const(p, W["EVW"], ID["PISTOL"]))
+                lk("EQ", V["AK"], V["Z0"], V["F"]); if_(V["F"], lambda: p.sub(A["AMMO"]))
+                lk("EQ", V["AK"], V["K1"], V["F"]); if_(V["F"], lambda: p.sub(A["SHELLS"]))
+                lk("EQ", V["AK"], V["K2"], V["F"]); if_(V["F"], lambda: p.sub(A["ROCKS"]))
+                lk("WSW", None, A["WPN"], V["SIDX"]); snd.emit_var(p, W["EVW"], V["SIDX"])
+                lk("EQ", A["WPN"], V["K3"], V["F"]); if_(V["F"], lambda: (p.clr(A["PLR"]), p.add(A["PLR"])))   # a rocket is launched
                 p.copy(A["WPN"], W["DMW"] + 2); p.load(W["DMW"]); p.copy(W["DMW"] + 3, V["DMGV"])
             if_(V["OKF"], go)
         if_(V["T2"], lambda: if_(V["T"], start))
@@ -201,11 +211,17 @@ class Hud:
         p.move(V["FIREGO"], [self.LV["FIREGO"]]); p.move(V["DMGV"], [self.LV["DMGV"]])
 
     def cur_ammo(self):
+        """CUR: the ammo of the weapon in hand (1 for the weapons that need none); DISP: what the status bar shows"""
         p, V, A = self.p, self.WV, self.A
         lk, if_ = self.lkw(self.WW), self.if_
-        p.copy(A["AMMO"], V["CUR"])
-        lk("EQ", A["WPN"], V["K1"], V["F"])
-        if_(V["F"], lambda: p.copy(A["SHELLS"], V["CUR"]))
+        lk("AKW", None, A["WPN"], V["AK"])
+        p.clr(V["CUR"]); p.copy(A["AMMO"], V["CUR"])
+        for k, var in ((1, "SHELLS"), (2, "ROCKS")):
+            lk("EQ", V["AK"], V["K%d" % k], V["F"])
+            if_(V["F"], lambda var=var: (p.clr(V["CUR"]), p.copy(A[var], V["CUR"])))
+        p.clr(V["DISP"]); p.copy(V["CUR"], V["DISP"])
+        lk("EQ", V["AK"], V["K3"], V["F"])
+        if_(V["F"], lambda: (p.clr(V["CUR"]), p.add(V["CUR"]), p.clr(V["DISP"])))
 
     # ------------------------------------------------------------------ things on screen: the shot, waking
     def logic(self):
@@ -232,7 +248,7 @@ class Hud:
                         def s5():
                             lk("LT", V["BESTH"], V["HPS"], V["F8"])
                             if_(V["F8"], lambda: (p.copy(V["HPS"], V["BESTH"]), p.copy(V["I"], V["BESTI"])))
-                        if_(V["F7"], s5)
+                        if_(V["F7"], lambda: (in_reach(V["F8"]), if_(V["F8"], s5)))   # melee: close enough
                     if_(V["F6"], s4)
                 if_(V["F5"], s3)
             if_(V["F4"], s2)
@@ -265,39 +281,65 @@ class Hud:
                 lk("SPW", None, V["EK"], V["SID"]); snd.emit_var(p, W["EVW"], V["SID"])
             if_(V["F5"], lambda: if_(V["F6"], shout))
 
+        def hit_thing(idv, dmgv):                           # hurt thing idv by dmgv: pain, death, sounds
+            p.copy(idv, W["HPW"] + 2); p.load(W["HPW"])
+            p.copy(W["HPW"] + 3, W["SSU"] + 1); p.copy(dmgv, W["SSU"] + 2); p.load(W["SSU"])
+            p.copy(W["SSU"] + 3, V["NHP"]); p.copy(V["NHP"], W["HPW"] + 3); p.store(W["HPW"])
+            p.copy(idv, W["AWW"] + 2); p.clr(W["AWW"] + 3); p.setc(W["AWW"] + 3, 1); p.store(W["AWW"])
+            p.clr(V["NS_"]); p.setc(V["NS_"], 32)                                       # pain
+            lk("EQ", V["NHP"], V["Z0"], V["F1"])
+            p.copy(V["F1"], V["F2"])
+            if_(V["F1"], lambda: (p.clr(V["NS_"]), p.setc(V["NS_"], 80)))               # dead
+            p.copy(idv, W["XSW"] + 2); p.copy(V["NS_"], W["XSW"] + 3); p.store(W["XSW"])
+            p.copy(idv, W["THS"] + 2); p.load(W["THS"]); p.copy(W["THS"] + 3, V["S"]); lk("KD", None, V["S"], V["EK"])
+            p.copy(V["EK"], W["FR"] + 1); p.copy(V["NS_"], W["FR"] + 2); p.load(W["FR"])
+            p.copy(idv, W["THS"] + 2); p.copy(W["FR"] + 3, W["THS"] + 3); p.store(W["THS"])
+
+            def free_cell():                                # a dead enemy no longer blocks
+                p.copy(idv, W["TXHW"] + 2); p.load(W["TXHW"]); p.copy(W["TXHW"] + 3, V["TXH"])
+                p.copy(idv, W["TYHW"] + 2); p.load(W["TYHW"]); p.copy(W["TYHW"] + 3, V["TYH"])
+                p.copy(V["TYH"], W["MAP"] + 1); p.copy(V["TXH"], W["MAP"] + 2); p.clr(W["MAP"] + 3); p.store(W["MAP"])
+            lk("PNW", None, V["EK"], V["SID"]); lk("DTW", None, V["EK"], V["SID2"])
+            p.copy(V["F2"], V["F3"]); if_(V["F3"], lambda: snd.emit_var(p, W["EVW"], V["SID2"]))
+            lk("EQ", V["F2"], V["Z0"], V["F4"]); if_(V["F4"], lambda: snd.emit_var(p, W["EVW"], V["SID"]))
+            if_(V["F2"], free_cell)
+
+        p.clr(V["SPXV"]); p.copy(A["SPX"], V["SPXV"]); p.clr(V["SPYV"]); p.copy(A["SPY"], V["SPYV"])   # a rocket exploded here
+        p.clr(V["MINHV"]); lk("MNW", None, A["WPN"], V["MINHV"])
+        for pv, src_h, src_l in (("PX2", "PXH", "PXL"), ("PY2", "PYH", "PYL")):                    # the player in half cells
+            lk("ADD", A[src_h], A[src_h], V[pv]); lk("LT", V["K127"], A[src_l], V["F1"]); lk("ADD", V[pv], V["F1"], V[pv])
+
+        def in_reach(flag):                                 # flag := the thing is within the reach of the weapon in hand
+            for hw, lw, t2, pv, dd in (("TXHW", "TXLW", "TX2", "PX2", "DX_"), ("TYHW", "TYLW", "TY2", "PY2", "DY_")):
+                lk(hw, None, V["I"], V["TXH"]); lk(lw, None, V["I"], V["F1"])
+                lk("ADD", V["TXH"], V["TXH"], V[t2]); lk("LT", V["K127"], V["F1"], V["F1"]); lk("ADD", V[t2], V["F1"], V[t2])
+                lk("SSU", V[t2], V[pv], V[dd]); lk("SSU", V[pv], V[t2], V["F1"]); lk("ADD", V[dd], V["F1"], V[dd])
+            lk("ADD", V["DX_"], V["DY_"], V["DSUM"])
+            lk("LT", V["MINHV"], V["DSUM"], flag); lk("EQ", flag, V["Z0"], flag)
+
+        def splash():                                       # a rocket's blast hurts what is near the explosion
+            lk("XSW", None, V["I"], V["X"]); lk("LT", V["X"], V["K80"], V["SF1"])
+            lk("TXHW", None, V["I"], V["TXH"]); lk("TYHW", None, V["I"], V["TYH"])
+            lk("SSU", V["TXH"], V["SPXV"], V["DX_"]); lk("SSU", V["SPXV"], V["TXH"], V["SF2"]); lk("ADD", V["DX_"], V["SF2"], V["DX_"])
+            lk("SSU", V["TYH"], V["SPYV"], V["DY_"]); lk("SSU", V["SPYV"], V["TYH"], V["SF2"]); lk("ADD", V["DY_"], V["SF2"], V["DY_"])
+            lk("ADD", V["DX_"], V["DY_"], V["DSUM"]); lk("SPD", None, V["DSUM"], V["SPLV"])
+            lk("EQ", V["SPLV"], V["Z0"], V["SF2"]); lk("EQ", V["SF2"], V["Z0"], V["SF2"])
+            if_(V["SF1"], lambda: if_(V["SF2"], lambda: hit_thing(V["I"], V["SPLV"])))
+
         with p.loop(V["EE"]):
             p.sub(V["EE"])
             lk("LHW", None, V["E"], V["HPS"]); lk("LCW", None, V["E"], V["CB"])
             lk("LSW", None, V["E"], V["S"]); lk("LIW", None, V["E"], V["I"])
             lk("KD", None, V["S"], V["EK"])
             p.copy(V["EK"], V["F"]); if_(V["F"], enemy)
+            p.copy(V["EK"], V["F"]); if_(V["F"], splash)
             p.add(V["E"])
 
+        p.clr(A["SPX"]); p.clr(A["SPY"])
         p.copy(V["BESTI"], V["F"])
-
-        def hit():                                          # hurt the best candidate
-            p.copy(V["BESTI"], W["HPW"] + 2); p.load(W["HPW"])
-            p.copy(W["HPW"] + 3, W["SSU"] + 1); p.copy(V["DMGV"], W["SSU"] + 2); p.load(W["SSU"])
-            p.copy(W["SSU"] + 3, V["NHP"]); p.copy(V["NHP"], W["HPW"] + 3); p.store(W["HPW"])
-            p.copy(V["BESTI"], W["AWW"] + 2); p.clr(W["AWW"] + 3); p.setc(W["AWW"] + 3, 1); p.store(W["AWW"])
-            p.clr(V["NS_"]); p.setc(V["NS_"], 32)                                       # pain
-            lk("EQ", V["NHP"], V["Z0"], V["F1"])
-            p.copy(V["F1"], V["F2"])
-            if_(V["F1"], lambda: (p.clr(V["NS_"]), p.setc(V["NS_"], 80)))               # dead
-            p.copy(V["BESTI"], W["XSW"] + 2); p.copy(V["NS_"], W["XSW"] + 3); p.store(W["XSW"])
-            p.copy(V["BESTI"], W["THS"] + 2); p.load(W["THS"]); p.copy(W["THS"] + 3, V["S"]); lk("KD", None, V["S"], V["EK"])
-            p.copy(V["EK"], W["FR"] + 1); p.copy(V["NS_"], W["FR"] + 2); p.load(W["FR"])
-            p.copy(V["BESTI"], W["THS"] + 2); p.copy(W["FR"] + 3, W["THS"] + 3); p.store(W["THS"])
-
-            def free_cell():                                # a dead enemy no longer blocks
-                p.copy(V["BESTI"], W["TXHW"] + 2); p.load(W["TXHW"]); p.copy(W["TXHW"] + 3, V["TXH"])
-                p.copy(V["BESTI"], W["TYHW"] + 2); p.load(W["TYHW"]); p.copy(W["TYHW"] + 3, V["TYH"])
-                p.copy(V["TYH"], W["MAP"] + 1); p.copy(V["TXH"], W["MAP"] + 2); p.clr(W["MAP"] + 3); p.store(W["MAP"])
-            lk("PNW", None, V["EK"], V["SID"]); lk("DTW", None, V["EK"], V["SID2"])
-            p.copy(V["F2"], V["F3"]); if_(V["F3"], lambda: snd.emit_var(p, W["EVW"], V["SID2"]))
-            lk("EQ", V["F2"], V["Z0"], V["F4"]); if_(V["F4"], lambda: snd.emit_var(p, W["EVW"], V["SID"]))
-            if_(V["F2"], free_cell)
-        if_(V["F"], hit)
+        lk("EQ", V["DMGV"], V["Z0"], V["F2"])
+        if_(V["F2"], lambda: p.clr(V["F"]))                 # no damage (the rocket launcher): nothing was hit
+        if_(V["F"], lambda: hit_thing(V["BESTI"], V["DMGV"]))
 
     # ------------------------------------------------------------------ restart after death
     def restart(self, keep_stats=False):
@@ -322,7 +364,7 @@ class Hud:
         if self.on_restart: self.on_restart()
         if not keep_stats:
             for nm, v in (("HEALTH", Z["health0"]), ("ARMOR", Z["armor0"]), ("AMMO", Z["ammo0"]), ("SHELLS", 0), ("HAVES", 0),
-                          ("HAVEC", 0), ("WPN", 0)):
+                          ("HAVEC", 0), ("ROCKS", 0), ("HAVER", 0), ("HAVEZ", 0), ("WPN", 0)):
                 p.clr(A[nm]); p.setc(A[nm], v)
         for nm, idx in (("PXH", H_PXH), ("PXL", H_PXL), ("PYH", H_PYH), ("PYL", H_PYL), ("VAH", H_VAH), ("VAL", H_VAL)):
             self.hdr.read(idx, A[nm])
@@ -571,7 +613,7 @@ class Hud:
 
         p.note("Ammo, health and armor numbers, the face")
         self.cur_ammo()
-        self.digits("GLW", 0, V["CUR"], 4)
+        self.digits("GLW", 0, V["DISP"], 4)
         self.digits("GLHW", 12, A["HEALTH"], 3)
         self.digits("GLRW", 45, A["ARMOR"], 3)
         lk("FB", None, A["HEALTH"], V["FBV"])

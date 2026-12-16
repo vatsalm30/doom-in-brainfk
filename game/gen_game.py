@@ -82,7 +82,7 @@ def build():
           "MVXLW", "MVXHW", "MVYLW", "MVYHW", "MNLW", "MNHW",
           "DPW", "CHI_W", "CMID_W", "CLASS_W", "VT", "ROWTOP", "K0", "NPIX", "COLLO", "COLMIDT", "TEXEL", "CM", "ST", "STC", "MAPBW"]
     W = {nm: cells(4) for nm in wn}
-    for nm in ("PLQ", "KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
+    for nm in ("PLQ", "PLR", "SPX", "SPY", "ROCKS", "HAVER", "HAVEZ", "KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
         V[nm] = cells()                                                          # only 256 cells back
     HDR = Header(p, cells)
     SP = Sprites(p, cells, G, V)
@@ -98,6 +98,7 @@ def build():
     PROJ.hdr = HDR
     HUD.on_restart = lambda: (DOORS.reset(), PROJ.reset())
     build.DOORS = DOORS
+    build.PROJ = PROJ
 
     def const(cell, v): p.setc(cell, v)
     def tab(win, base, mid=True):                   # preset hi (and mid when the table is 256 aligned)
@@ -451,5 +452,7 @@ def build():
 if __name__ == "__main__":
     text = build()
     open("game.bf", "w").write(text)
-    json.dump({**build.V, **{"door_" + k: v for k, v in build.DOORS.V.items()}}, open("game.vars.json", "w"))
+    json.dump({**build.V, **{"door_" + k: v for k, v in build.DOORS.V.items()}, **{"L_" + k: v for k, v in build.HUD.LV.items()},
+               **{"M_" + k: v for k, v in build.HUD.MV.items()}, **{"P_" + k: v for k, v in build.PROJ.V.items()}},
+              open("game.vars.json", "w"))
     print("wrote game.bf,", len(text) // 1024, "KB")

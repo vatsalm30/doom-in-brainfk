@@ -141,6 +141,9 @@ static void setup(void) {
         exit(1);
     }
     tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, W, H);
+#ifdef __EMSCRIPTEN__
+    SDL_EventState(SDL_KEYDOWN, SDL_IGNORE); SDL_EventState(SDL_KEYUP, SDL_IGNORE);   /* keys come from bf_web_key */
+#endif
 }
 
 /* change the size of the picture: new texture, new window size */
@@ -631,6 +634,20 @@ static void handle(const SDL_Event *ev) {
         if (k >= 0) held[k] = (ev->type == SDL_KEYDOWN);
     }
 }
+
+#ifdef __EMSCRIPTEN__
+/* In the browser the page's own script forwards the keys (SDL's key listeners proved unreliable): scancode, down, repeat;
+ * scancode 0 releases everything (the page lost focus). */
+EMSCRIPTEN_KEEPALIVE void bf_web_key(int scancode, int down, int repeat) {
+    if (scancode == 0) { for (int i = 0; i < 4; i++) held[i] = 0; fire_held = 0; return; }
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    ev.key.keysym.scancode = (SDL_Scancode)scancode;
+    ev.key.repeat = (Uint8)repeat;
+    handle(&ev);
+}
+#endif
 
 /* the program adds the damage it dealt to cell 12358 and 1 to cell 12359 for every pickup; Doom's flash rules follow */
 static void update_flashes(uint8_t *tape) {

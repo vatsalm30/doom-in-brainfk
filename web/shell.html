@@ -45,19 +45,29 @@
   var status = document.getElementById('status');
   var Module = {
     canvas: document.getElementById('canvas'),
-    preRun: [function () { ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#window'; }],
     print: function (t) { console.log(t); },
     printErr: function (t) { console.log(t); },
-    setStatus: function (t) { if (t) status.textContent = t; },
+    setStatus: function (t) { if (t && !Module.ready) status.textContent = t; },
     monitorRunDependencies: function (n) { if (n === 0) status.textContent = ''; },
+    onRuntimeInitialized: function () { Module.ready = true; status.textContent = ''; },
     onAbort: function (w) { status.textContent = 'The program stopped: ' + w; }
   };
   var cv = document.getElementById('canvas');
   cv.addEventListener('mousedown', function () { cv.focus(); });
   window.addEventListener('load', function () { cv.focus(); });
-  window.addEventListener('keydown', function (e) {       // keep the page from scrolling while playing
-    if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) e.preventDefault();
-  });
+  // keys go straight to the game (SDL scancodes), so they work whatever has focus
+  var SC = { KeyW: 26, KeyA: 4, KeyS: 22, KeyD: 7, ArrowUp: 82, ArrowDown: 81, ArrowLeft: 80, ArrowRight: 79,
+             Space: 44, KeyR: 21, KeyE: 8, KeyF: 9, Enter: 40, NumpadEnter: 40, Tab: 43, Escape: 41,
+             Digit1: 30, Digit2: 31, Digit3: 32, Digit4: 33, Digit5: 34 };
+  function sendKey(e, down) {
+    var sc = SC[e.code];
+    if (!sc || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (Module.ready) Module._bf_web_key(sc, down, e.repeat ? 1 : 0);
+  }
+  window.addEventListener('keydown', function (e) { sendKey(e, 1); });
+  window.addEventListener('keyup', function (e) { sendKey(e, 0); });
+  window.addEventListener('blur', function () { if (Module.ready) Module._bf_web_key(0, 0, 0); });
 </script>
 {{{ SCRIPT }}}
 </body>

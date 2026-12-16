@@ -25,7 +25,7 @@
   </nav>
   <div id="status">Downloading...</div>
   <div id="fps" style="color:#6a6"></div>
-  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
   <p>Click the picture to capture the mouse. Esc releases it.</p>
   <table>
     <tr><td>Mouse</td><td>turn, look up and down</td></tr>
@@ -44,12 +44,16 @@
   var status = document.getElementById('status');
   var Module = {
     canvas: document.getElementById('canvas'),
+    preRun: [function () { ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#window'; }],
     print: function (t) { console.log(t); },
     printErr: function (t) { console.log(t); },
     setStatus: function (t) { if (t) status.textContent = t; },
     monitorRunDependencies: function (n) { if (n === 0) status.textContent = ''; },
     onAbort: function (w) { status.textContent = 'The program stopped: ' + w; }
   };
+  var cv = document.getElementById('canvas');
+  cv.addEventListener('mousedown', function () { cv.focus(); });
+  window.addEventListener('load', function () { cv.focus(); });
   window.addEventListener('keydown', function (e) {       // keep the page from scrolling while playing
     if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) e.preventDefault();
   });

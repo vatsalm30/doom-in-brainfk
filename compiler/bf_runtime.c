@@ -16,6 +16,7 @@
  *   12312      the program writes 1 or 2 here to ask for the next level (normal or secret exit); see change_level
  *   12313      set to 1 by the runtime after the next level was loaded (the program clears it)
  *   12299      difficulty 0..3, written once at the start when the data file has the marker DIFQ at 12300
+ *   12362      1 for one tick when Tab (automap) was pressed
  *   12361      1 when the program should show the title screen and the skill menu (no difficulty argument)
  *
  * Indexed mode, for programs whose picture lives somewhere else on the tape:
@@ -86,7 +87,7 @@ static int off_x, off_y;            /* picture offset in frame buffer pixels */
 static uint8_t held[4];             /* up, down, left, right */
 static uint8_t pressed;             /* Space or R went down since the last #  */
 static int mouse_dx, mouse_dy;      /* mouse movement since the last # */
-static int fire_held, weapon_req, use_req;
+static int fire_held, weapon_req, use_req, map_req;
 static uint8_t rgb[W * H * 3];      /* indexed mode converts into this */
 static int pw = W, ph = H;          /* size of the picture on show (pixels) */
 static uint8_t *rgbbig;             /* sized mode converts into this */
@@ -605,6 +606,7 @@ static void handle(const SDL_Event *ev) {
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_1) weapon_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_2) weapon_req = 2;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_3) weapon_req = 3;
+        if (ev->type == SDL_KEYDOWN && !ev->key.repeat && ev->key.keysym.scancode == SDL_SCANCODE_TAB) map_req = 1;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_4) weapon_req = 4;
         if (ev->type == SDL_KEYDOWN && ev->key.keysym.scancode == SDL_SCANCODE_5) weapon_req = 5;
         int k = key_index(ev->key.keysym.scancode);
@@ -676,6 +678,8 @@ void bf_present(uint8_t *tape) {
     tape[NEW_CELL + 1] = fire_held;
     tape[NEW_CELL + 2] = weapon_req;
     weapon_req = 0;
+    if (bf_tape_size > 12362) { tape[12362] = map_req; }   /* the automap key (Tab), once per press */
+    map_req = 0;
     tape[NEW_CELL - 1] = use_req;           /* 12295: Use (E, F, Enter, right mouse button), once per press */
     use_req = 0;
     tape[MOUSE_CELL] = (uint8_t)(int8_t)(mouse_dx > 127 ? 127 : mouse_dx < -127 ? -127 : mouse_dx);

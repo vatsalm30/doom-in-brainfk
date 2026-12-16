@@ -20,6 +20,7 @@ from hud_blocks import Hud
 from door_blocks import Doors
 from proj_blocks import Projectiles
 from screens import Screens
+from automap import Automap
 from level_blocks import Header, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 G = json.load(open("act.json"))
@@ -98,6 +99,7 @@ def build():
     PROJ = Projectiles(p, cells, G, V, HUD.MV["DIFF"])
     PROJ.hdr = HDR
     SCR = Screens(p, cells, G, HUD.MV["DIFF"])
+    AUTO = Automap(p, cells, G, V)
     HUD.on_restart = lambda: (DOORS.reset(), PROJ.reset())
     build.DOORS = DOORS
     build.PROJ = PROJ
@@ -196,6 +198,7 @@ def build():
     DOORS.setup()
     PROJ.setup()
     SCR.setup()
+    AUTO.setup()
     SCR.run(HUD)
     const(V["C40"], 40)
 
@@ -449,6 +452,7 @@ def build():
         HUD.logic()
         SP.draw()
         HUD.draw()
+        AUTO.update()
         p.out.append("#")
     return finish(p)
 

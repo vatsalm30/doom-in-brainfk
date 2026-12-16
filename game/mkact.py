@@ -433,6 +433,16 @@ def build(wad, prefix_in, prefix_out):
         faceb[h] = v * 6
     place("FACEB", faceb)
 
+    # ---- automap colours: wall cells by texture, doors and exit switches by the door table (DID)
+    pal = G["palette"]
+    nearest = lambda rgb: min(range(255), key=lambda i: sum((pal[i][k] - rgb[k]) ** 2 for k in range(3)))
+    amt, amc = bytearray(256), bytearray(256)
+    for t in range(1, 256): amt[t] = nearest((176, 40, 32))               # walls: Doom's automap red-brown
+    for i in range(1, 254): amc[i] = nearest((252, 252, 0))               # doors: yellow
+    amc[254] = amc[255] = nearest((0, 200, 0))                            # exit switches: green
+    place("AMT", amt); place("AMC", amc)
+    Z["AMWHITE"], Z["AMGOLD"] = nearest((255, 255, 255)), nearest((200, 160, 40))
+
     # ---- title screen and skill menu (80 x 120 pictures), where the picture buffer is saved while they show
     scr = mkscreens.build(wad)
     place("TITLE", scr["TITLE"]); place("MENU", scr["MENU"]); place("PICSAVE", bytes(10240))

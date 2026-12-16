@@ -18,7 +18,7 @@ It comes with the tools needed to run Brainfuck at that size:
 - All nine episode 1 levels: the exit switch takes you to the next one (E1M3 also has the secret exit to E1M9),
   keeping your health, armor, ammo and weapons.
 - Doors you open with Use and key doors (keys are picked up).
-- Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up.
+- Monsters (zombieman, shotgunner, imp, demon) that wake up, chase, attack and die, plus items to pick up. Imps throw fireballs (a projectile object, `game/proj_blocks.py`) that fly at where you were, explode on walls and hurt you.
 - Pistol, shotgun and chaingun, a status bar with ammo, health, armor and face.
 - Difficulty 0 to 3 (0 means you cannot die).
 

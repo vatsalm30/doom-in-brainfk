@@ -18,6 +18,7 @@ from gen_terrain import P, finish
 from spr_blocks import Sprites, DEPTH
 from hud_blocks import Hud
 from door_blocks import Doors
+from proj_blocks import Projectiles
 from level_blocks import Header, H_PXH, H_PXL, H_PYH, H_PYL, H_VAH, H_VAL
 
 G = json.load(open("act.json"))
@@ -81,7 +82,7 @@ def build():
           "MVXLW", "MVXHW", "MVYLW", "MVYHW", "MNLW", "MNHW",
           "DPW", "CHI_W", "CMID_W", "CLASS_W", "VT", "ROWTOP", "K0", "NPIX", "COLLO", "COLMIDT", "TEXEL", "CM", "ST", "STC", "MAPBW"]
     W = {nm: cells(4) for nm in wn}
-    for nm in ("KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
+    for nm in ("PLQ", "KEYB", "KEYY", "KEYR", "HITX", "HITY", "HITH", "HITL", "C40", "NEWL"):     # after the windows: a copy reaches
         V[nm] = cells()                                                          # only 256 cells back
     HDR = Header(p, cells)
     SP = Sprites(p, cells, G, V)
@@ -93,7 +94,9 @@ def build():
     DOORS = Doors(p, cells, G, V, key_colors=[near(c) for c in ((30, 30, 255), (235, 215, 20), (230, 20, 20))],
                   bar_pixel=bar_pixel)
     DOORS.hdr = HDR
-    HUD.on_restart = DOORS.reset
+    PROJ = Projectiles(p, cells, G, V, HUD.MV["DIFF"])
+    PROJ.hdr = HDR
+    HUD.on_restart = lambda: (DOORS.reset(), PROJ.reset())
     build.DOORS = DOORS
 
     def const(cell, v): p.setc(cell, v)
@@ -188,6 +191,7 @@ def build():
     SP.setup()
     HUD.setup()
     DOORS.setup()
+    PROJ.setup()
     const(V["C40"], 40)
 
     # ------------------------------------------------------------------ frame loop
@@ -434,6 +438,7 @@ def build():
             p.note("Next column")
             p.add(V["COL"])
         HUD.move()
+        PROJ.update()
         DOORS.update()
         SP.project()
         HUD.logic()

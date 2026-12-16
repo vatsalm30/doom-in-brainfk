@@ -29,9 +29,14 @@ LISTI, XSB, HPB, AWB = 0x3F400, 0x3F500, 0x3F600, 0x3F700
 # stop distance in cells, attack range in cells, "ready" state (idle states from this one on may start an attack),
 # state an attack starts in (the hit comes at state 63: the later the start, the quicker the attack), extra ones placed
 KINDS = [dict(pf="POSS", ek=1, fl=["B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0", "L0"], hp=20, dmg=5, step=8, stop=5, rng=6, rdy=31, ast=54, extra=10),
-         dict(pf="TROO", ek=2, fl=["B1", "E1", "F1", "H1", "I0", "J0", "K0", "L0", "M0"], hp=60, dmg=6, step=10, stop=3, rng=4, rdy=20, ast=58, extra=8),
+         dict(pf="TROO", ek=2, fl=["B1", "E1", "F1", "H1", "I0", "J0", "K0", "L0", "M0"], hp=60, dmg=6, step=10, stop=3, rng=16, rdy=20, ast=58, extra=8),
          dict(pf="SPOS", ek=3, fl=["A1", "B1", "E1", "F1", "G1", "H0", "I0", "J0", "K0", "L0"], hp=30, dmg=12, step=8, stop=5, rng=6, rdy=31, ast=48, extra=8),
          dict(pf="SARG", ek=4, fl=["A1", "B1", "E1", "F1", "H1", "I0", "J0", "K0", "M0", "N0"], hp=150, dmg=12, step=18, stop=1, rng=1, rdy=31, ast=60, extra=6)]
+# projectiles: the imp's fireball is one object (a "thing" at the end of the list, see proj_blocks.py). States of the object:
+# 0 idle, 2..13 exploding (BAL1C0, D0, E0 four ticks each), 20..31 flying (BAL1A0 for 6 ticks, BAL1B0 for 6 ticks)
+PROJ_FRAMES = ["BAL1A0", "BAL1B0", "BAL1C0", "BAL1D0", "BAL1E0"]
+PROJ_LIFT = 22                                        # transparent rows under a fireball: it flies at chest height
+FIRE_SPEED = 14                                       # 1/256 cell per tick along the longer axis
 BLOCKING = ("BAR1", "COLU", "ELEC", "CBRA")          # decorations that stop walkers
 MAXHPS = 150                                          # sprites never get bigger than this (a wall is hps high)
 EFFECTS = {"BON1": 1, "BON2": 2, "STIM": 3, "MEDI": 4, "CLIP": 5, "SHOT": 11, "MGUN": 12, "LAUN": 5, "AMMO": 6,
@@ -73,22 +78,23 @@ def build(wad, prefix_in, prefix_out):
     frame_id = {}
     cbase = (top + 255) & ~255
     cdata = bytearray()
-    for K in KINDS:
-        pf, ek, fl = K["pf"], K["ek"], K["fl"]
-        for f in fl:
-            e = G["sprites"][pf + f]
-            w, h = e["w"], e["h"]
-            assert w < 256 and h < 256
-            sid = nxt_id; nxt_id += 1; frame_id[pf + f] = sid
-            stw[sid], sth[sid] = w, h
-            pix = tape[e["addr"]: e["addr"] + w * h]
-            pages = []
-            for u in range(w):
-                pages.append((cbase + len(cdata)) >> 8)
-                cdata += bytes(pix[y * w + u] for y in range(h)) + b"\xff" * (256 - h)
-            for u in range(256):
-                pg = pages[min(u, len(pages) - 1)]
-                chi[sid * 256 + u], cmid[sid * 256 + u] = pg >> 8, pg & 255
+    pack_names = [K["pf"] + f for K in KINDS for f in K["fl"]] + list(PROJ_FRAMES)
+    for name in pack_names:
+        e = G["sprites"][name]
+        w, h = e["w"], e["h"]
+        lift = PROJ_LIFT if name in PROJ_FRAMES else 0      # sprites stand on the floor: transparent rows below lift a fireball
+        assert w < 256 and h + lift < 256
+        sid = nxt_id; nxt_id += 1; frame_id[name] = sid
+        stw[sid], sth[sid] = w, h + lift
+        pix = tape[e["addr"]: e["addr"] + w * h]
+        pages = []
+        for u in range(w):
+            pages.append((cbase + len(cdata)) >> 8)
+            cdata += bytes(pix[y * w + u] for y in range(h)) + b"\xff" * (256 - h)
+            assert len(cdata) % 256 == 0
+        for u in range(256):
+            pg = pages[min(u, len(pages) - 1)]
+            chi[sid * 256 + u], cmid[sid * 256 + u] = pg >> 8, pg & 255
     assert nxt_id < 255
     place("SPRMORE", cdata); assert Z["SPRMORE"] == cbase
     for nm, blob in (("SCOLHI", chi), ("SCOLMID", cmid), ("STW", stw), ("STH", sth)):
@@ -123,6 +129,7 @@ def build(wad, prefix_in, prefix_out):
             fr[ek * 256 + x] = s
         dmgk[ek], stepk[ek], nstepk[ek], stopk[ek] = K["dmg"], K["step"], 256 - K["step"], K["stop"]
         atkr[ek], rdyk[ek], astk[ek] = K["rng"], K["rdy"], K["ast"]
+    dmgk[5] = 12
     place("KD", kd); place("FR", fr, 65536)
     nx = bytearray(256)
     for x in range(256):
@@ -202,9 +209,12 @@ def build(wad, prefix_in, prefix_out):
         thx["THYH"][cur], thx["THYL"][cur] = py >> 8, py & 255
         thx["THSP"][cur] = base_id[pf]
     N = cur
-    assert N < 255
+    assert N < 254
+    SLOT = N + 1                                    # the fireball: the last thing, hidden (blank sprite) until it flies
+    for k in ("THXH", "THXL", "THYH", "THYL"): thx[k][SLOT] = 1
+    thx["THSP"][SLOT] = BLANK
     for k, blob in thx.items(): recs.append((S[k], bytes(blob)))
-    S["NTHINGS"] = N
+    S["NTHINGS"] = SLOT
     xs, hp, enl = bytearray(256), bytearray(256), bytearray(256)
     hpk = {K["ek"]: K["hp"] for K in KINDS}
     ne = 0
@@ -212,7 +222,7 @@ def build(wad, prefix_in, prefix_out):
         k = kd[thx["THSP"][i]]
         if k:
             xs[i] = (i * 7) & 31; hp[i] = hpk[k]; ne += 1; enl[ne] = i
-    Z["NE"] = ne; Z["N"] = N
+    Z["NE"] = ne; Z["N"] = SLOT
     recs.append((XSB, bytes(xs))); recs.append((HPB, bytes(hp))); recs.append((AWB, bytes(256)))
     place("ENL", enl)
     base = sum(1 for i in range(1, n_old + 1) if kd[thx["THSP"][i]])
@@ -230,7 +240,7 @@ def build(wad, prefix_in, prefix_out):
     place("BKXS", xs); place("BKHP", hp)
     sxx, syy, saa = G["start"]
     Z["start"] = [int(sxx * 256), int(syy * 256), saa]
-    recs.append((HDR, header_bytes(N, G["door"]["ND"], G["door"]["NEX"], Z["start"])))
+    recs.append((HDR, header_bytes(SLOT, G["door"]["ND"], G["door"]["NEX"], Z["start"], n1=SLOT)))
 
     # ---- what stops walkers: the map, blocking decorations (1) and living enemies (255, kept up to date by the program)
     mapb = bytearray(mapt)
@@ -244,6 +254,24 @@ def build(wad, prefix_in, prefix_out):
         if kd[thx["THSP"][i]]:
             mapb[thx["THYH"][i] * 256 + thx["THXH"][i]] = 255
     place("MAPB", mapb, 65536)
+
+    # ---- the fireball: sprite per state, next state, flying?, and the velocity of each axis from the two distances
+    # (in half cells): v_a = speed * a / max(a, b)
+    psp, pnx, pfl = bytearray(256), bytearray(256), bytearray(256)
+    for st in range(256): psp[st] = BLANK
+    for st in range(2, 14):
+        psp[st] = frame_id[("BAL1C0", "BAL1D0", "BAL1E0")[(st - 2) // 4]]; pnx[st] = st + 1 if st < 13 else 0
+    for st in range(20, 32):
+        psp[st] = frame_id["BAL1A0" if st < 26 else "BAL1B0"]; pnx[st] = st + 1 if st < 31 else 20; pfl[st] = 1
+    place("PSP", psp); place("PNX", pnx); place("PFL", pfl)
+    prjk = bytearray(256); prjk[2] = 1                # monster kinds that shoot: the imp
+    place("PRJK", prjk)
+    vst = bytearray(65536)
+    for a in range(256):
+        for b in range(256):
+            m = max(a, b)
+            vst[a * 256 + b] = 0 if m == 0 else round(FIRE_SPEED * a / m)
+    place("VST", vst, 65536)
     htf = bytearray(tape[S["HTF"]: S["HTF"] + 65536])
     for i in range(65536): htf[i] = min(htf[i], MAXHPS)
     recs.append((S["HTF"], bytes(htf)))                   # overlays the old table

@@ -39,12 +39,12 @@ class Hud:
         # ---- block M: enemy walking and attacks, restart
         self.MW, self.MV = block(
             ["ADD", "CAR", "NOTW", "LT", "EQ", "SUB", "MAP", "MAP2", "KD", "STO", "STP", "NST", "THS", "ENL", "XSW", "AWW", "NX", "FR",
-             "TXHW", "TXLW", "TYHW", "TYLW", "ATW", "RDW", "ASW", "LPW", "DAW", "DHW", "SSU", "DMG", "RLW", "RSW", "DSW", "NEVW", "HFW", "EVW", "ATSW"],
+             "TXHW", "TXLW", "TYHW", "TYLW", "ATW", "RDW", "ASW", "LPW", "DAW", "DHW", "SSU", "DMG", "RLW", "RSW", "DSW", "NEVW", "HFW", "EVW", "ATSW", "PRW"],
             ["I", "J", "JC", "X", "AWF", "S", "EK", "NXV", "ALIVE", "IDLE", "STOPV", "STV", "NSTV", "TXH", "TXL", "TYH", "TYL",
              "DXH", "DXL", "DYH", "DYL", "NH_", "NL_", "QH_", "QL_", "SXN", "SYN", "XBIG", "MOVED", "FFA", "ELA", "FFB", "ELB",
              "AA", "BB", "CC", "TV", "ONE_", "FAR", "Z0", "K2", "K32", "K63", "K80", "K127", "K255", "K208", "K48",
              "INR", "RDYV", "TRIG", "X63", "LOSOK", "XQ", "YQ", "LX", "LY", "T", "T2", "RI", "RC", "DAMG", "ATKV", "AS", "LN",
-             "DIFF", "NEV", "HF", "KN1", "HCNT", "BLANKV", "K130", "SID", "OLDH", "PA", "PB", "PC"])
+             "DIFF", "NEV", "HF", "KN1", "HCNT", "BLANKV", "K130", "SID", "OLDH", "PA", "PB", "PC", "SHOOTS", "NEARV", "LAUNCHV"])
 
     def tab(self, win, base, mid=True):
         self.p.setc(win, base >> 16)
@@ -119,7 +119,7 @@ class Hud:
                       ("BLANKV", Z["BLANK"]), ("K130", 130)):
             p.setc(V[nm], v)
         self.tab(W["NEVW"], Z["NEVT"]); self.tab(W["HFW"], Z["HFT"])
-        snd.setup(p, W["EVW"]); self.tab(W["ATSW"], Z["SNDATTACK"])
+        snd.setup(p, W["EVW"]); self.tab(W["ATSW"], Z["SNDATTACK"]); self.tab(W["PRW"], Z["PRJK"])
         p.setc(W["DSW"], Z["DMGS"] >> 16); p.setc(W["DSW"] + 1, (Z["DMGS"] >> 8) & 255)
         self.hdr.read(H_N1, V["KN1"])
         p.note("Difficulty: written by the runtime into cell 12299")
@@ -455,6 +455,18 @@ class Hud:
                 lk("MAP2", V["YQ"], V["XQ"], V["TV"])
                 if_(V["TV"], lambda: p.clr(V["LOSOK"]))
 
+        def launch():                                    # the fireball block (proj_blocks.py) starts one at this enemy
+            p.copy(V["I"], V["T"]); p.clr(A["PLQ"]); p.move(V["T"], [A["PLQ"]])
+
+        def strike():                                    # the moment of an attack: shooters fire from afar, else it hits
+            lk("PRW", None, V["EK"], V["SHOOTS"])
+            lk("LT", V["DXH"], V["K2"], V["AA"]); lk("LT", V["DYH"], V["K2"], V["BB"]); lk("ADD", V["AA"], V["BB"], V["AA"])
+            lk("EQ", V["AA"], V["K2"], V["NEARV"])
+            lk("EQ", V["NEARV"], V["Z0"], V["AA"]); p.copy(V["SHOOTS"], V["BB"])
+            p.clr(V["LAUNCHV"])
+            if_(V["AA"], lambda: if_(V["BB"], lambda: p.add(V["LAUNCHV"])))
+            ifelse(V["LAUNCHV"], launch, hurt, 0)
+
         def awake():
             for w, d in (("TXHW", "TXH"), ("TXLW", "TXL"), ("TYHW", "TYH"), ("TYLW", "TYL")):
                 lk(w, None, V["I"], V[d])
@@ -485,7 +497,7 @@ class Hud:
                 p.copy(V["LOSOK"], V["BB"]); p.copy(V["TRIG"], V["CC"])
                 if_(V["BB"], lambda: if_(V["CC"], trig))
                 p.copy(V["LOSOK"], V["BB"]); p.copy(V["X63"], V["CC"])
-                if_(V["BB"], lambda: if_(V["CC"], hurt))
+                if_(V["BB"], lambda: if_(V["CC"], strike))
             if_(V["AA"], attack)
 
         p.note("Enemies: walk, attack, animate")

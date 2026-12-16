@@ -21,13 +21,16 @@ OPEN_TICKS, STAY_STATE, RETRY_TICKS, EXIT_TICKS = 240, 251, 30, 120
 
 
 class Doors:
-    def __init__(self, p, cells, G, A):
+    def __init__(self, p, cells, G, A, key_colors=None, bar_pixel=None):
+        """key_colors: palette index of the blue, yellow and red key; bar_pixel(address): what the status bar picture holds
+        there (so a missing key shows the bar again)"""
         self.p, self.G, self.A = p, G, A
+        self.key_colors, self.bar_pixel = key_colors, bar_pixel
         self.D, self.R = G["door"], G["ray"]
         self.hdr = None                             # the level header (level_blocks.py), set by gen_game
         self.hud_restart = None
         wn = ["LT", "EQ", "ADD", "DID", "DCX", "DCY", "DCNT", "DTEX", "DKEY", "DSTAY", "DST", "MT", "MB", "SWON",
-              "EXX", "EXY", "EXT", "EVW"]
+              "EXX", "EXY", "EXT", "EVW", "KW"]
         self.W = {n: cells(4) for n in wn}
         vn = ["Z0", "K1", "K2", "K3", "C128", "C251", "C254", "ND", "NEX",
               "USE", "HX", "HY", "HH", "HL", "ID", "NEAR", "NZ", "GO", "GOD", "GOE", "ISEX", "NOTEX",
@@ -126,6 +129,8 @@ class Doors:
         if_(V["GOD"], self.door_use)
         if_(V["GOE"], self.exit_use)
 
+        self.draw_keys()
+
         p.note("Doors: open ones count down and close")
         for src, dst in (("PXH", "PXH"), ("PYH", "PYH")):
             self.peek(A[src], V[dst])
@@ -154,6 +159,27 @@ class Doors:
                 p.clr(12312); p.move(V["EXITK"], [12312])
             if_(V["F3"], go)
         if_(V["F2"], counting)
+
+    def draw_keys(self):
+        """the keys you hold, as small coloured squares in the three key slots of the status bar (80 x 120 picture, column
+        layout: pixel (x, y) is at PICBUF + 128 x + y); without the key the slot shows the bar again"""
+        if not self.key_colors:
+            return
+        p, V, W, A = self.p, self.V, self.W, self.A
+        pic = self.G["picbuf_addr"]
+        p.note("Status bar: keys")
+        for k, (var, color) in enumerate(zip(("KEYB", "KEYY", "KEYR"), self.key_colors)):
+            self.peek(A[var], V["F1"])
+            for col in (60, 61):
+                for row in range(102 + 6 * k, 106 + 6 * k):
+                    addr = pic + 128 * col + row
+                    p.clr(W["KW"] + 3); p.setc(W["KW"] + 3, self.bar_pixel(addr))
+                    p.copy(V["F1"], V["F2"])
+                    self.if_(V["F2"], lambda c=color: (p.clr(W["KW"] + 3), p.setc(W["KW"] + 3, c)))
+                    for off, v in ((0, addr >> 16), (1, (addr >> 8) & 255), (2, addr & 255)):
+                        p.clr(W["KW"] + off); p.setc(W["KW"] + off, v)
+                    p.store(W["KW"])
+            p.clr(V["F1"])
 
     def door_use(self):
         p, V, A = self.p, self.V, self.A

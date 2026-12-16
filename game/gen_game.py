@@ -27,6 +27,25 @@ B = 0x36000
 CTRL, PAL, PICBUF, CMAP = 0x20000, G["palette_addr"], G["picbuf_addr"], G["colormap_addr"]
 
 
+_dat = None
+
+
+def bar_pixel(addr):
+    """the byte at tape address addr in the data file (the status bar is baked into the picture memory there)"""
+    global _dat
+    import struct
+    if _dat is None:
+        raw = open("act.dat", "rb").read()
+        _dat, pos = {}, 4
+        while pos < len(raw):
+            a, n = struct.unpack_from(">II", raw, pos); pos += 8
+            _dat[a] = raw[pos:pos + n]; pos += n
+    for a, b in _dat.items():
+        if a <= addr < a + len(b):
+            return b[addr - a]
+    return 0
+
+
 def near(rgb):
     return min(range(256), key=lambda i: sum((G["palette"][i][k] - rgb[k]) ** 2 for k in range(3)))
 
@@ -71,7 +90,8 @@ def build():
     HUD = Hud(p, cells, G, V, SP)
     HUD.hdr = HDR
     build.HUD = HUD
-    DOORS = Doors(p, cells, G, V)
+    DOORS = Doors(p, cells, G, V, key_colors=[near(c) for c in ((30, 30, 255), (235, 215, 20), (230, 20, 20))],
+                  bar_pixel=bar_pixel)
     DOORS.hdr = HDR
     HUD.on_restart = DOORS.reset
     build.DOORS = DOORS

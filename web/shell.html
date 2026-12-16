@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doom in Brainfuck</title>
+<style>
+  html, body { margin: 0; background: #111; color: #ccc; font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; text-align: center; }
+  h1 { font-size: 20px; margin: 8px 0; color: #eee; }
+  canvas { display: block; margin: 12px auto; width: 640px; max-width: 100%; height: auto; background: #000;
+           image-rendering: pixelated; outline: none; }
+  #status { min-height: 1.4em; color: #999; }
+  nav a { color: #8ab; margin: 0 6px; }
+  nav a.on { color: #fff; font-weight: bold; text-decoration: none; }
+  table { margin: 12px auto; border-collapse: collapse; text-align: left; }
+  td { padding: 2px 12px; border-bottom: 1px solid #222; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Doom in Brainfuck</h1>
+  <nav id="diff">Difficulty:
+    <a href="?d=0">0 can't die</a> <a href="?d=1">1 easy</a> <a href="?d=2">2 normal</a> <a href="?d=3">3 hard</a>
+  </nav>
+  <div id="status">Downloading...</div>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <p>Click the picture to capture the mouse. Esc releases it.</p>
+  <table>
+    <tr><td>Mouse</td><td>turn, look up and down</td></tr>
+    <tr><td>W S / A D (or arrows)</td><td>walk, strafe</td></tr>
+    <tr><td>Space, R or left mouse button</td><td>fire (hold for the chaingun); restart when dead</td></tr>
+    <tr><td>1 2 3</td><td>pistol, shotgun, chaingun</td></tr>
+  </table>
+  <p>The whole engine is a Brainfuck program, compiled to C and then to WebAssembly.</p>
+</main>
+<script>
+  var d = new URLSearchParams(location.search).get('d') || '2';
+  document.querySelectorAll('#diff a').forEach(function (a) {
+    if (a.getAttribute('href') === '?d=' + d) a.className = 'on';
+  });
+  var status = document.getElementById('status');
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.log(t); },
+    setStatus: function (t) { if (t) status.textContent = t; },
+    monitorRunDependencies: function (n) { if (n === 0) status.textContent = ''; },
+    onAbort: function (w) { status.textContent = 'The program stopped: ' + w; }
+  };
+  window.addEventListener('keydown', function (e) {       // keep the page from scrolling while playing
+    if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) e.preventDefault();
+  });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

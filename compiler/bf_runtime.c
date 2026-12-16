@@ -46,6 +46,9 @@
 #ifdef __APPLE__
 #include <crt_externs.h>
 #endif
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #define W 64
 #define H 64
@@ -137,6 +140,13 @@ static uint64_t be(const uint8_t *t, int n) {
 /* Difficulty 0..3: the first argument (./game 2), else asked on the terminal, else 2. */
 static int ask_difficulty(void) {
     int d = -1;
+#ifdef __EMSCRIPTEN__
+    /* in the browser: the page address ?d=0..3, else 2 */
+    d = emscripten_run_script_int("(function(){var v=new URLSearchParams(location.search).get('d');"
+                                  "return v!==null&&/^[0-3]$/.test(v)?parseInt(v):-1;})()");
+    if (d >= 0) return d;
+    return 2;
+#endif
 #ifdef __APPLE__
     int argc = *_NSGetArgc();
     char **argv = *_NSGetArgv();
@@ -291,12 +301,25 @@ void bf_present(uint8_t *tape) {
     tape[MOUSE_CELL + 1] = (uint8_t)(int8_t)(mouse_dy > 127 ? 127 : mouse_dy < -127 ? -127 : mouse_dy);
     mouse_dy = 0;
 
-    SDL_Delay(16);
+    /* testing aid: BF_DUMP=file BF_DUMP_FRAME=n writes the whole tape to file after frame n and exits */
+    static const char *dump; static long dump_at = -2;
+    if (dump_at == -2) { dump = getenv("BF_DUMP"); dump_at = getenv("BF_DUMP_FRAME") ? atol(getenv("BF_DUMP_FRAME")) : -1; }
+    if (dump && (long)frames_total == dump_at) {
+        FILE *f = fopen(dump, "wb");
+        if (f) { fwrite(tape, 1, bf_tape_size, f); fclose(f); }
+        exit(0);
+    }
+
+#ifndef __EMSCRIPTEN__
+    SDL_Delay(16);              /* in the browser the frame loop is paced by requestAnimationFrame */
+#endif
 }
 
 /* called when the program ends: keep the picture up until the window is closed */
 void bf_finish(void) {
     if (!win) return;
+#ifndef __EMSCRIPTEN__
     SDL_Event ev;
     while (SDL_WaitEvent(&ev)) handle(&ev);
+#endif
 }

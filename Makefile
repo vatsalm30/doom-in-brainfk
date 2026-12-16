@@ -3,6 +3,7 @@
 #   make                  build the small example programs into build/
 #   make run P=calculator build it if needed, then run it
 #   make game             build the Doom game from wads/doom1.wad (see build_game.sh)
+#   make web              build the game for the browser (WebAssembly), see build_web.sh
 #   make clean            delete build/ (the compiler, the game data and every built program)
 #
 # The bigger demos (terrain, sprites, textured walls) and the game load a data file made from a WAD;
@@ -20,7 +21,7 @@ MAP      ?= E1M1
 EXAMPLES := $(basename $(notdir $(wildcard examples/basic/*.bf)))
 PROGS    := $(addprefix $(BUILD)/,$(EXAMPLES))
 
-.PHONY: all run game clean
+.PHONY: all run game web clean
 
 all: $(PROGS)
 
@@ -41,6 +42,9 @@ $(PROGS): $(BUILD)/%: $(BUILD)/%.s $(RUNTIME)
 
 game:
 	./build_game.sh "$(WAD)" "$(MAP)"
+
+web:
+	./build_web.sh
 
 run:
 	@test -n "$(P)" || { echo "usage: make run P=<name without .bf>"; exit 1; }

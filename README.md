@@ -50,6 +50,18 @@ the game. Click the window to capture the mouse.
 Difficulty: `./build/game 0` you cannot die and no extra enemies, `1` easy (half damage), `2` normal, `3` hard (most
 enemies). With no argument the game asks in the terminal.
 
+## In the browser
+
+The compiler can also write C (`bf2macho -C`), and Emscripten turns that into WebAssembly:
+
+    brew install emscripten
+    make web                                   # or ./build_web.sh, after make game
+    cd build/web && python3 -m http.server 8000
+
+Then open http://localhost:8000/?d=2 (the `d` is the difficulty, 0 to 3). Click the picture to capture the mouse.
+The C output matches the native build cell for cell (compared after 1, 60 and 200 frames). It has not been
+checked in a browser yet, so frame rate and mouse look there are untested.
+
 ## The small demos
 
 `make` builds the example programs that need no data (calculator, triangle, spinning and moving shapes):
@@ -71,7 +83,7 @@ Plain Brainfuck is too slow and too small for this, so `bf2macho` adds a few com
 | `=` | copy the current cell to a cell some places away, written like `={-3}` |
 | `>{300}` | repeat a command 300 times |
 
-Options: `-S` write assembly, `-g` check the pointer stays on the tape, `-t MB` tape size (default 16),
+Options: `-S` write assembly, `-C` write C (for the web, see above), `-g` check the pointer stays on the tape, `-t MB` tape size (default 16),
 `-d FILE` load a data file before the program starts. All arithmetic in the engine is done with lookup tables
 read through `@`. See [docs/tape-layout.md](docs/tape-layout.md) and [docs/data-files.md](docs/data-files.md).
 
@@ -95,7 +107,7 @@ was compared with.
 
 ## Repository layout
 
-    compiler/    bf2macho.c (the compiler), bf_runtime.c (SDL2 runtime)
+    compiler/    bf2macho.c (the compiler), bf_runtime.c (SDL2 runtime), bf_c_main.c (frame loop for -C output)
     lib/         gen_terrain.py: the shared Brainfuck writer (class P) used by every generator
     game/        the game: data builders (mk*.py), gen_game.py and its blocks (spr_blocks.py, hud_blocks.py)
     examples/
@@ -103,6 +115,7 @@ was compared with.
       3d/        isometric terrain, fly-over, flat coloured Doom level, WAD to level converter
       sprites/   sprite demos (loading, scaling, several) and their reference models
       walls/     textured walls and the first textured ray caster
+    web/         page template for the browser build
     docs/        tape layout, data file format, how to build the examples
     wads/        put doom1.wad here (not in the repository)
     build/       all generated files (not in the repository)
